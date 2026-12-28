@@ -15,7 +15,7 @@ internal sealed class NijiiroSkin : ISkin
 
     public ITransitionSkin Transitions { get; } = new LoadingTransitions();
 
-    // Nijiiro's loading movies (NijiiroScreens; driven by skins/nijiiro/loading): closed from "stop" on, where they wait.
+    // Nijiiro's loading movies (NijiiroScreens; driven by games/nijiiro/skin/loading): closed from "stop" on, where they wait.
     private sealed class LoadingTransitions : ITransitionSkin
     {
         public bool TitleShown(LumenPlayer movie) => movie.CurrentFrame >= movie.Labels.GetValueOrDefault("stop");

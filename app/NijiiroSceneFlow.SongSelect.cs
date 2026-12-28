@@ -9,7 +9,7 @@ using Waddamburo.Skins.Nijiiro.Lua;
 namespace Waddamburo.App.Frontends;
 
 /// <summary>
-/// Song Select on our own script (skins/nijiiro/song_select): its flow is the engine's (SongSelectFlow); this adds what is
+/// Song Select on our own script (games/nijiiro/skin/song_select): its flow is the engine's (SongSelectFlow); this adds what is
 /// Nijiiro's own on that screen (name plates, Don-chan, the records board) and keeps what the results ask for.
 /// </summary>
 internal sealed partial class NijiiroSceneFlow

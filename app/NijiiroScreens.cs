@@ -45,7 +45,7 @@ internal sealed class NijiiroScreens : IScreenCompositions
             aiBattle ? NijiiroSongSelectRewrite.AiMovie : NijiiroSongSelectRewrite.Movie, "song-select",
             new LumenMatrix(Scale, 0, 0, Scale, 0, 0), "song-select")]);
 
-    // The mode boards, online play's too; over them the rooms, questions and prompts of online play (skins/nijiiro/online/lobby).
+    // The mode boards, online play's too; over them the rooms, questions and prompts of online play (games/nijiiro/skin/online/lobby).
     private static SceneDefinition entry(SceneId id) => new(SceneDefinition.CurrentVersion, id, [
         new SceneLayerDefinition(NijiiroEntryRewrite.Movie, "entry", new LumenMatrix(Scale, 0, 0, Scale, 0, 0), "player-entry"),
         new SceneLayerDefinition("online/packeddata.ddp", "lobby/lobby.lm", LumenMatrix.Identity, "online-lobby")]);

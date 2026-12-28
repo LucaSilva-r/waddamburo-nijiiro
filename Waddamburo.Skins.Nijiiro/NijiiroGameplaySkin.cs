@@ -226,7 +226,7 @@ public sealed class NijiiroGameplaySkin : IGameplaySkin
 }
 
 /// <summary>
-/// One lane's Nijiiro movies: their translators (skins/nijiiro/enso) hear the lane themselves; here are the notes, the roll
+/// One lane's Nijiiro movies: their translators (games/nijiiro/skin/enso) hear the lane themselves; here are the notes, the roll
 /// pictures, the name plate and what the lane asks of a movie.
 /// </summary>
 internal sealed class NijiiroLaneMovies : ILaneMovies

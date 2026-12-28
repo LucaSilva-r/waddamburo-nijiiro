@@ -26,7 +26,7 @@ internal sealed class NijiiroModule : FrontendModule
     public static Frontend Offers { get; } = new("nijiiro", GameMovies: false, GameSounds: false, Mascot: true, Attract: false,
         Waiwai: false, AiBattle: false, Rewards: false, ScriptedScreens: true);
 
-    /// <summary>Our scripts and packages for it (skins/nijiiro).</summary>
+    /// <summary>Our scripts and packages for it (games/nijiiro/skin).</summary>
     public static string Scripts => Path.Combine(InstalledSkins.ContentDirectory, "skins", "nijiiro");
 
     public override FrontendKind Kind => FrontendKind.Nijiiro;
@@ -115,7 +115,7 @@ internal sealed class NijiiroModule : FrontendModule
                 }.Texture : null;
     }
 
-    // A movie of the game's with our script in front of it, where it has one (skins/nijiiro/<movie>/translate.as). As it is
+    // A movie of the game's with our script in front of it, where it has one (games/nijiiro/skin/<movie>/translate.as). As it is
     // played: one that is a part of a screen of ours is that screen's to drive.
     private static LumenMovieContent translated(string archive, LumenMovieContent content)
     {
@@ -125,7 +125,7 @@ internal sealed class NijiiroModule : FrontendModule
         return content;
     }
 
-    // The game's own indicator movies (skins/nijiiro/common), when its data is there: the network icon, the credit line, the
+    // The game's own indicator movies (games/nijiiro/skin/common), when its data is there: the network icon, the credit line, the
     // card reader's and the QR camera's icons, the message bar over the credits and the songs one play gives. The players' join
     // messages are the screens' own (CreditSide.tlb).
     public override FrontendIndicators? Indicators(GameShell shell) => shell.MovieContent.NulmRoot is null ? null

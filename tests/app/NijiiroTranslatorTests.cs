@@ -6,7 +6,7 @@ using Waddamburo.Lumen.Runtime;
 
 namespace Waddamburo.App.Tests;
 
-/// <summary>Our translators in front of Nijiiro's movies (skins/nijiiro: enso, common, loading), on stand-ins with the originals' clips and labels.</summary>
+/// <summary>Our translators in front of Nijiiro's movies (games/nijiiro/skin: enso, common, loading), on stand-ins with the originals' clips and labels.</summary>
 public sealed class NijiiroTranslatorTests
 {
     /// <summary>A stand-in's clip: its labels, ten frames each, and the clips on it all along.</summary>
@@ -18,8 +18,8 @@ public sealed class NijiiroTranslatorTests
     private static string folder(params string[] parts)
     {
         var root = AppContext.BaseDirectory;
-        while (!Directory.Exists(Path.Combine(root, "skins", "nijiiro"))) root = Path.GetDirectoryName(root)!;
-        return Path.Combine([root, "skins", "nijiiro", .. parts]);
+        while (!Directory.Exists(Path.Combine(root, "games", "nijiiro", "skin"))) root = Path.GetDirectoryName(root)!;
+        return Path.Combine([root, "games", "nijiiro", "skin", .. parts]);
     }
 
     private static LmbMovieDefinition movieOf(Clip root)

@@ -10,7 +10,7 @@ using Waddamburo.Skins.Nijiiro.Lua;
 namespace Waddamburo.App.Frontends;
 
 /// <summary>
-/// The entry on our own script (skins/nijiiro/entry): its flow is the engine's (EntryFlow) and who plays is chosen in
+/// The entry on our own script (games/nijiiro/skin/entry): its flow is the engine's (EntryFlow) and who plays is chosen in
 /// WaddamburoSetup; this adds what is Nijiiro's own there: Don-chan in the looks of whoever a drum shows, the name plates,
 /// the account pictures, the music and the guests' outfits; and on a cabinet its card reader, whose cards take a drum
 /// before their credits are there.

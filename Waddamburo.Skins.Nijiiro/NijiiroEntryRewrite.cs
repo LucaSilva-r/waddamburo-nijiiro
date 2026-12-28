@@ -3,7 +3,7 @@ using Waddamburo.Game;
 namespace Waddamburo.Skins.Nijiiro;
 
 /// <summary>
-/// Nijiiro's entry on our own script (skins/nijiiro/entry/main.as), put together as Song Select is
+/// Nijiiro's entry on our own script (games/nijiiro/skin/entry/main.as), put together as Song Select is
 /// (<see cref="NijiiroSongSelectRewrite"/>): the small movies the game loads into the main one's clips are there for good.
 /// </summary>
 public static class NijiiroEntryRewrite
