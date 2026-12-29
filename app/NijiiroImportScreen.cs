@@ -56,6 +56,8 @@ internal static class NijiiroImportScreen
         string? report = null;
         ArcadeSettings? filled = null;
         OverlayPage progress = null!;
+        (string Text, RenderColor Colour)? deleted = null; // how deleting the dump went
+        var deleting = false;
         // The pickers answer on other threads.
         var answers = new System.Collections.Concurrent.ConcurrentQueue<Action>();
         void fail(string text) => menu.Push(new OverlayPage(() => Strings.T("service.import_nijiiro"),
@@ -204,11 +206,34 @@ internal static class NijiiroImportScreen
             new OverlayRow(Strings.T("import.keep_going"), Enter: menu.Pop),
             new OverlayRow(Strings.T("import.cancel"), Enter: () => { stop?.Cancel(); menu.Pop(); }),
         ], Centred: true, Legend: false, Message: () => Strings.T("import.cancel_confirm"));
+        // A phone has its own copy now; the player's file is only ever deleted by their own choice, and only after a whole import.
+        void deleteDump()
+        {
+            menu.Pop();
+            if (deleting || filled is null || dump?.Delete is not { } delete)
+                return;
+            (deleting, deleted) = (true, (Strings.T("import.deleting"), OverlayMenu.White));
+            Task.Run(() =>
+            {
+                var gone = delete();
+                answers.Enqueue(() => deleted = gone ? (Strings.T("import.deleted"), OverlayMenu.Green) : (Strings.T("import.not_deleted"), OverlayMenu.Yellow));
+            });
+        }
+        var confirmDelete = new OverlayPage(() => Strings.T("service.import_nijiiro"), () =>
+        [
+            new OverlayRow(Strings.T("import.keep_dump"), Enter: menu.Pop),
+            new OverlayRow(Strings.T("import.delete"), Enter: deleteDump, Colour: static () => OverlayMenu.Red),
+        ], Centred: true, Legend: false, Message: () => Strings.T("import.delete_confirm", dump?.Name));
         bool cancelling() => ended is null && stop?.IsCancellationRequested == true;
 
         progress = new OverlayPage(() => Strings.T("service.import_nijiiro"), () => cancelling() ? [new OverlayRow("")]
             : ended is null ? [new OverlayRow(Strings.T("import.cancel"), Enter: () => menu.Push(confirm))]
-            : filled is not null ? [new OverlayRow(Strings.T("import.play"), Enter: application.RequestQuit)]
+            : filled is not null ? [
+                new OverlayRow(Strings.T("import.play"), Enter: application.RequestQuit),
+                .. !deleting && dump is { Delete: not null } file
+                    ? [new OverlayRow(Strings.T("import.delete") + (file.Size is { } size ? string.Create(CultureInfo.InvariantCulture, $" ({size / 1e9:0.0} GB)") : ""),
+                        Enter: () => menu.Push(confirmDelete))] : Array.Empty<OverlayRow>(),
+            ]
             : [
                 new OverlayRow(Strings.T("first_setup.import_back"), Enter: menu.Pop),
                 .. report is not null && Boot.OpenGameFiles is { } files ? [new OverlayRow(Strings.T("menu.game_files"), Enter: files)] : Array.Empty<OverlayRow>(),
@@ -222,7 +247,7 @@ internal static class NijiiroImportScreen
                     menu.Pop();
             },
             Body: () => ended is { } end
-                ? [end, .. report is null ? [] : new[] { ("", OverlayMenu.White), (Strings.T("first_setup.import_report", report), OverlayMenu.White) }]
+                ? [end, .. deleted is { } note ? new[] { note } : [], .. report is null ? [] : new[] { ("", OverlayMenu.White), (Strings.T("first_setup.import_report", report), OverlayMenu.White) }]
                 : cancelling() ? [(Strings.T("import.cancelling"), OverlayMenu.Yellow)]
                 : [.. (import?.Progress() ?? []).Select(static line => (line, OverlayMenu.White))],
             Footer: () => ended is null ? [(OverlayMenu.upper(Strings.T("import.keep_open")), OverlayMenu.Cyan)] : []);
