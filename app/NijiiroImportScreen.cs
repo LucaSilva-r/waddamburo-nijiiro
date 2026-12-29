@@ -3,20 +3,17 @@ using System.Globalization;
 using Waddamburo.App.Home;
 using Waddamburo.Game.Flow;
 using Waddamburo.Platform.Sdl;
-using Waddamburo.Platform.Sdl.Media;
 using Waddamburo.Platform.Sdl.Rendering;
 using Waddamburo.Providers.Stock;
 
 namespace Waddamburo.App.Frontends;
 
 /// <summary>
-/// The import's own screen, before the game: what it needs (the dump, the player's vgmstream, the keys, the songs or not),
+/// The import's own screen, before the game: what it needs (the dump, the keys, the songs or not),
 /// then how it goes, then whether everything is there. The settings with it, or null when it was closed without.
 /// </summary>
 internal static class NijiiroImportScreen
 {
-    private const string VgmstreamName = "vgmstream-wasm.zip";
-
     /// <summary>The settings once a dump is in: its folder first for the screens, last for songs alone; keys it had no need
     /// of stay as they were, for the installations there are.</summary>
     public static ArcadeSettings Filled(ArcadeSettings settings, string into, bool screens, bool songs, string key, string chartKey)
@@ -116,23 +113,6 @@ internal static class NijiiroImportScreen
             });
         }
 
-        void takeVgmstream(ImportSource source)
-        {
-            try
-            {
-                Directory.CreateDirectory(place.GameFolder);
-                var target = Path.Combine(place.GameFolder, VgmstreamName);
-                using (var from = source.Open())
-                using (var to = File.Create(target + ".part"))
-                    from.CopyTo(to);
-                File.Move(target + ".part", target, overwrite: true);
-            }
-            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-            {
-                fail(exception.Message);
-            }
-        }
-
         // The key as it was copied, if the clipboard holds one; else typed.
         void enter(OverlayTextField field)
         {
@@ -158,8 +138,6 @@ internal static class NijiiroImportScreen
                 fail(Strings.T("import.looking"));
             else if (!screens && !songs)
                 fail(Strings.T("import.need_part"));
-            else if (!Vgmstream.IsInstalled)
-                fail(Strings.T("library.no_vgmstream"));
             else if (key.Text.Length is not (0 or 64))
                 fail(Strings.T("import.need_key", key.Text.Length));
             else if (songs && chartKey.Text.Length is not (0 or 64))
@@ -261,8 +239,6 @@ internal static class NijiiroImportScreen
                 : Array.Empty<OverlayRow>(),
             .. songs && seen?.Encrypted != false ? [new OverlayRow(Strings.T("import.chart_key"), 300, () => keyText(chartKey), 640, Enter: () => enter(chartKey), Hint: Strings.T("import.chart_key.hint"))]
                 : Array.Empty<OverlayRow>(),
-            new OverlayRow(Strings.T("import.vgmstream"), 300, () => $"{{{Strings.T(Vgmstream.IsInstalled ? "import.found" : "import.choose")}}}", 640,
-                Enter: () => pickArchive(takeVgmstream), Hint: Strings.T("import.vgmstream.hint")),
             // An older release has none that can run: its songs are all there is to take.
             .. seen?.Screens != false ? [new OverlayRow(Strings.T("import.screens"), 300, () => $"{{{Strings.T(screens ? "menu.yes" : "menu.no")}}}", 640,
                 Enter: () => screens = !screens, Hint: Strings.T("import.screens.hint"))] : Array.Empty<OverlayRow>(),

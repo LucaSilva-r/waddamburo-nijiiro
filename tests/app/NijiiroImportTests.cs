@@ -59,26 +59,19 @@ public sealed class NijiiroImportTests
     [Fact]
     public void ADumpIsAddedForItsSongs()
     {
-        if (Environment.GetEnvironmentVariable("WADDAMBURO_NIJIIRO_LIBRARY") is not { Length: > 0 } dump || Environment.GetEnvironmentVariable("WADDAMBURO_VGMSTREAM") is not { } vgmstream)
+        if (Environment.GetEnvironmentVariable("WADDAMBURO_NIJIIRO_LIBRARY") is not { Length: > 0 } dump)
             return;
         var seen = NijiiroImport.Look(dump)!;
         Assert.Equal(seen.Screens, seen.Encrypted); // 0.4 and 0.8: neither; version 39: both
         var keys = seen.Encrypted == true ? NijiiroKeys.Parse(Environment.GetEnvironmentVariable("WADDAMBURO_NIJIIRO_KEY"), Environment.GetEnvironmentVariable("WADDAMBURO_NIJIIRO_CHART_KEY")) : NijiiroKeys.None;
-        var game = Vgmstream.GameFolder;
-        var folder = Directory.CreateTempSubdirectory("nijiiro-library").FullName;
-        try
-        {
-            Vgmstream.GameFolder = folder;
             var guided = 0;
             var arcade = new ArcadeSettings { NijiiroDatatableKey = hex(keys.Datatable), NijiiroFumenKey = hex(keys.Fumen) };
             ArcadeSettings add(ArcadeSettings to) => HomeControls.AddOfficialFolder(to, dump, Assert.Fail, () => guided++);
-            Assert.Same(arcade, add(arcade)); // no vgmstream yet
-            File.Copy(vgmstream, Path.Combine(folder, "vgmstream-wasm.zip"));
             if (seen.Encrypted == true)
             {
                 _ = add(arcade with { NijiiroDatatableKey = "" });
                 _ = add(arcade with { NijiiroFumenKey = "" });
-                Assert.Equal(3, guided);
+                Assert.Equal(2, guided);
                 Assert.Throws<NijiiroImportException>(() => new NijiiroImport(dump, null, keys with { Fumen = null }, screens: false, songs: true, astc: false).Run(CancellationToken.None));
             }
             var asked = guided;
@@ -87,12 +80,6 @@ public sealed class NijiiroImportTests
             new NijiiroImport(dump, null, keys, screens: false, songs: true, astc: false).Run(CancellationToken.None);
             if (!seen.Screens)
                 Assert.Throws<NijiiroImportException>(() => new NijiiroImport(dump, null, keys, screens: true, songs: true, astc: false).Run(CancellationToken.None));
-        }
-        finally
-        {
-            Vgmstream.GameFolder = game;
-            Directory.Delete(folder, recursive: true);
-        }
 
         static string hex(byte[]? key) => key is null ? "" : Convert.ToHexString(key);
     }
@@ -140,44 +127,36 @@ public sealed class NijiiroImportTests
         }
     }
 
-    /// <summary>The estimate follows the pace, a running file's share included; what an earlier import left done doesn't count.</summary>
+    /// <summary>The estimate follows the pace, by the files' sizes; what an earlier import left done doesn't count.</summary>
     [Fact]
     public void TheTimeLeftFollowsThePace()
     {
         var progress = new ImportProgress();
         foreach (var name in (string[])["a", "b", "c", "old"])
             progress.Expect(name + ".nus3bank", 100);
-        progress.Skip("old.nus3bank");
-        progress.Finish(progress.Start("old.nus3bank"));
+        progress.Expect("old.nus3bank", 0);
+        progress.Finish("old.nus3bank");
         Assert.Null(progress.Left(0));
-        progress.Finish(progress.Start("a.nus3bank"));
-        progress.Start("b.nus3bank").Share = .5;
-        var left = progress.Left(30 * System.Diagnostics.Stopwatch.Frequency); // 150 of 300 in 30 s
-        Assert.Equal(30, left!.Value.TotalSeconds, 1);
-        Assert.Equal((2, 4, "b"), (progress.Done, progress.Total, Assert.Single(progress.Running).Name));
+        progress.Finish("a.nus3bank");
+        progress.Finish("a.nus3bank"); // an update's copy of it
+        var left = progress.Left(30 * System.Diagnostics.Stopwatch.Frequency); // 100 of 300 in 30 s
+        Assert.Equal(60, left!.Value.TotalSeconds, 1);
+        Assert.Equal((2, 4, 300), (progress.Done, progress.Total, progress.Cost));
     }
 
     /// <summary>
     /// With the player's own dump (WADDAMBURO_NIJIIRO_DUMP: a zip, or an unpacked folder as on a PC), its keys
-    /// (WADDAMBURO_NIJIIRO_KEY; with WADDAMBURO_NIJIIRO_CHART_KEY its songs too) and vgmstream (WADDAMBURO_VGMSTREAM):
-    /// everything is taken and converted, and a second run finds it done.
+    /// (WADDAMBURO_NIJIIRO_KEY; with WADDAMBURO_NIJIIRO_CHART_KEY its songs too): everything is taken, every bank plays, and a
+    /// second run finds it done.
     /// </summary>
     [Fact]
     public void AWholeDumpIsTakenAndConverted()
     {
-        if (Environment.GetEnvironmentVariable("WADDAMBURO_NIJIIRO_DUMP") is not { } dump || Environment.GetEnvironmentVariable("WADDAMBURO_VGMSTREAM") is not { } vgmstream)
+        if (Environment.GetEnvironmentVariable("WADDAMBURO_NIJIIRO_DUMP") is not { } dump)
             return;
-        Assert.False(string.IsNullOrEmpty(Environment.GetEnvironmentVariable("XDG_CACHE_HOME")), "Set XDG_CACHE_HOME to an empty folder: this run must not reach the player's caches.");
         var folder = Directory.CreateTempSubdirectory("nijiiro-import").FullName;
-        var (cache, game) = (Vgmstream.CacheDirectory, Vgmstream.GameFolder);
         try
         {
-            // The caches are made first, and only under an XDG_CACHE_HOME of the run's own: setting CacheDirectory to a folder
-            // that is not there MOVES the player's real cache into it, and this test deletes its folder.
-            Directory.CreateDirectory(Path.Combine(folder, "cache"));
-            Directory.CreateDirectory(Path.Combine(folder, "game"));
-            (Vgmstream.CacheDirectory, Vgmstream.GameFolder) = (Path.Combine(folder, "cache"), Path.Combine(folder, "game"));
-            File.Copy(vgmstream, Path.Combine(Vgmstream.GameFolder, "vgmstream-wasm.zip"));
             var keys = NijiiroKeys.Parse(Environment.GetEnvironmentVariable("WADDAMBURO_NIJIIRO_KEY"), Environment.GetEnvironmentVariable("WADDAMBURO_NIJIIRO_CHART_KEY"));
             var songs = keys.Fumen is not null;
             var archive = File.Exists(dump);
@@ -200,9 +179,10 @@ public sealed class NijiiroImportTests
             foreach (var bank in Directory.EnumerateFiles(Path.Combine(root, "sound"), "*.nus3bank"))
             {
                 foreach (var tone in Formats.Audio.Nus3BankIndex.Load(bank).PlayableTones)
-                    Assert.NotNull(Vgmstream.Converted(bank, tone.Subsong));
+                    using (var sound = NativeAudioDecoder.GameSounds!(bank, tone.Subsong))
+                        Assert.True(sound?.Length > 44, $"{bank} {tone.Name}");
                 using var decoder = new NativeAudioDecoder(bank, 48000, 2, 1);
-                Assert.True(decoder.Info.SampleRate > 0);
+                Assert.True(decoder.Read(new float[9600]) > 0);
             }
             Assert.All(Directory.EnumerateFiles(Path.Combine(root, "lumen"), "*.nutexb", SearchOption.AllDirectories).Take(20),
                 static path => Assert.NotEqual(NutexbFile.FormatBc7, NutexbFile.Parse(File.ReadAllBytes(path)).Format));
@@ -211,7 +191,6 @@ public sealed class NijiiroImportTests
         }
         finally
         {
-            (Vgmstream.CacheDirectory, Vgmstream.GameFolder) = (cache, game);
             Directory.Delete(folder, recursive: true);
         }
     }

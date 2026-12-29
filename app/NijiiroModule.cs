@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Waddamburo.App.Home;
 using Waddamburo.Formats.Package;
 using Waddamburo.Game;
@@ -9,7 +10,9 @@ using Waddamburo.Platform.Sdl.Media;
 using Waddamburo.Platform.Sdl.Rendering;
 using Waddamburo.Providers.Stock;
 using Waddamburo.Game.Don;
+using Waddamburo.Platform.Sdl;
 using Waddamburo.Skins.Nijiiro;
+using Waddamburo.Skins.Nijiiro.Audio;
 using Waddamburo.Skins.Nijiiro.Lua;
 using Waddamburo.Lumen.Runtime;
 
@@ -47,15 +50,17 @@ internal sealed class NijiiroModule : FrontendModule
         // A phone's import that was cancelled or cut (an import's folder holds Data/x64).
         if (!Sync.ImportMark.Finished(Path.GetFullPath(Path.Combine(data, "..", "..")), songs: false))
             return Strings.T("service.nijiiro_unfinished");
-        // Every sound of its screens goes through vgmstream once; an import on a phone has done that already.
-        if (Vgmstream.Converted(Path.Combine(data, "sound", "se_common_v12a.nus3bank"), 1) is null && !Vgmstream.IsInstalled)
-            return Strings.T("library.no_vgmstream");
         return full ? HomeMenu.NijiiroProblemText(new NijiiroCatalogProvider(data,
             keys: NijiiroKeys.Parse(arcade.NijiiroDatatableKey, arcade.NijiiroFumenKey))) : null;
     }
 
-    // Its sounds need the player's vgmstream, which only runs where .NET code can be made at run time (not on iOS and the Switch).
-    public override Func<ImportPlace, ArcadeSettings?>? Import => VgmstreamModule.Supported ? NijiiroImportScreen.Run : null;
+    // Its sounds, also for a library of its songs under another frontend.
+    [ModuleInitializer]
+    internal static void Register() => NativeAudioDecoder.GameSounds = BankSoundStream.Open;
+
+    // ponytail: no import on iOS and the Switch yet: neither has a file picker of ours nor the dump's folder at hand.
+    public override Func<ImportPlace, ArcadeSettings?>? Import =>
+        Boot.ImportFolder is not null || !PlatformInfo.IsMobile && !PlatformInfo.IsSwitch ? NijiiroImportScreen.Run : null;
 
     public override string ImportLabel => Strings.T("service.import_nijiiro");
 

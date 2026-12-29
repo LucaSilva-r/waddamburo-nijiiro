@@ -6,7 +6,7 @@ namespace Waddamburo.App.Tools;
 
 /// <summary>
 /// Plays Nijiiro <c>Data/x64/sound/*.nus3bank</c> cues through Waddamburo's <see cref="AudioEngine"/>
-/// and vgmstream decoder. Uses parsed <see cref="Nus3BankTone"/> headers for authored loop flags,
+/// and decoder. Uses parsed <see cref="Nus3BankTone"/> headers for authored loop flags,
 /// loop points, gain, pan, pitch, and song-preview start offsets. Decodes asynchronously on the
 /// thread pool so menu rendering never stalls.
 /// </summary>
@@ -77,10 +77,7 @@ internal sealed class NijiiroAudioPlayer : INijiiroSoundSink, IDisposable
             {
                 var path = bankPath(bank);
                 foreach (var tone in readBank(path)?.PlayableTones ?? [])
-                    // Don-chan's looping lines (the genres' and modes') are many: on disk only, quick to read from there.
-                    if (!_disposed && tone.Loop && bank.StartsWith("voice_", StringComparison.OrdinalIgnoreCase))
-                        Vgmstream.TryDecode(path, tone.Subsong);
-                    else if (!_disposed && !tone.Loop && tone.TotalSamples < 6L * tone.SampleRate)
+                    if (!_disposed && !tone.Loop && tone.TotalSamples < 6L * tone.SampleRate)
                         try
                         {
                             _warmed.Enqueue(((path, tone.StreamIndex), BankTones.Decode(path, tone, format)));

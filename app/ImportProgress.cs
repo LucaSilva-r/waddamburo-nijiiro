@@ -2,83 +2,39 @@ using System.Diagnostics;
 
 namespace Waddamburo.App.Frontends;
 
-/// <summary>
-/// How far an import's conversions are: files done and left, those running, and the time left at the pace of the last
-/// minutes. A file counts by its cost (<see cref="Expect"/>), so big songs and small pictures share one estimate.
-/// </summary>
+/// <summary>How far an import is: files done and left, and the time left at the pace of the last minutes, by their sizes.</summary>
 internal sealed class ImportProgress
 {
-    /// <summary>A file being converted.</summary>
-    public sealed class File(string path, double cost)
-    {
-        public string Path { get; } = path;
-        public string Name { get; } = System.IO.Path.GetFileNameWithoutExtension(path);
-        public double Cost { get; } = cost;
-
-        /// <summary>How much of it is done (0 to 1).</summary>
-        public double Share { get => Volatile.Read(ref _share); set => Volatile.Write(ref _share, value); }
-
-        private double _share;
-    }
-
-    // Long enough to even out a stretch of the archive with nothing to convert.
+    // Long enough to even out a stretch of the archive with nothing in it for us.
     private static readonly TimeSpan Window = TimeSpan.FromMinutes(3), Enough = TimeSpan.FromSeconds(15);
 
     private readonly Lock _lock = new();
-    private readonly Dictionary<string, double> _costs = new(StringComparer.OrdinalIgnoreCase);
-    private readonly List<File> _running = [];
-    private readonly Queue<(long At, double Done)> _pace = new();
-    private double _cost, _costDone;
-    private int _done;
+    private readonly Dictionary<string, long> _sizes = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> _done = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Queue<(long At, long Done)> _pace = new();
+    private long _bytesDone;
 
-    /// <summary>Files to convert in all.</summary>
-    public int Total { get { lock (_lock) return _costs.Count; } }
+    /// <summary>Files in all.</summary>
+    public int Total { get { lock (_lock) return _sizes.Count; } }
 
-    /// <summary>Files converted, or found converted.</summary>
-    public int Done { get { lock (_lock) return _done; } }
+    /// <summary>Files done, or found done.</summary>
+    public int Done { get { lock (_lock) return _done.Count; } }
 
-    /// <summary>The files being converted, the longest running first.</summary>
-    public IReadOnlyList<File> Running { get { lock (_lock) return [.. _running]; } }
+    /// <summary>Bytes to do in all.</summary>
+    public long Cost { get { lock (_lock) return _sizes.Values.Sum(); } }
 
-    /// <summary>A file there is to convert.</summary>
-    public void Expect(string path, double cost)
+    /// <summary>A file there is to do; one an earlier import left done costs nothing.</summary>
+    public void Expect(string path, long size)
     {
         lock (_lock)
-        {
-            _cost += cost - _costs.GetValueOrDefault(path);
-            _costs[path] = cost;
-        }
+            _sizes[path] = size;
     }
 
-    /// <summary>An earlier import converted it: it costs nothing, and says nothing about the pace.</summary>
-    public void Skip(string path)
+    public void Finish(string path)
     {
         lock (_lock)
-            if (_costs.TryGetValue(path, out var cost))
-            {
-                _cost -= cost;
-                _costs[path] = 0;
-            }
-    }
-
-    public File Start(string path)
-    {
-        lock (_lock)
-        {
-            var file = new File(path, _costs.GetValueOrDefault(path));
-            _running.Add(file);
-            return file;
-        }
-    }
-
-    public void Finish(File file)
-    {
-        lock (_lock)
-        {
-            _running.Remove(file);
-            _costDone += file.Cost;
-            _done++;
-        }
+            if (_sizes.TryGetValue(path, out var size) && _done.Add(path)) // (an update writes a file again)
+                _bytesDone += size;
     }
 
     /// <summary>The time left at <paramref name="now"/> (a <see cref="Stopwatch"/> timestamp); null: too early to say.</summary>
@@ -86,14 +42,13 @@ internal sealed class ImportProgress
     {
         lock (_lock)
         {
-            var done = _costDone + _running.Sum(static file => file.Cost * file.Share);
             if (_pace.Count == 0 || Stopwatch.GetElapsedTime(_pace.Last().At, now) >= TimeSpan.FromSeconds(1))
-                _pace.Enqueue((now, done));
+                _pace.Enqueue((now, _bytesDone));
             while (_pace.Count > 2 && Stopwatch.GetElapsedTime(_pace.Peek().At, now) > Window)
                 _pace.Dequeue();
-            var (since, before) = _pace.Peek();
-            var elapsed = Stopwatch.GetElapsedTime(since, now);
-            return elapsed < Enough || done <= before ? null : elapsed * (Math.Max(0, _cost - done) / (done - before));
+            var (at, before) = _pace.Peek();
+            var elapsed = Stopwatch.GetElapsedTime(at, now);
+            return elapsed < Enough || _bytesDone <= before ? null : elapsed * ((_sizes.Values.Sum() - _bytesDone) / (double)(_bytesDone - before));
         }
     }
 }
