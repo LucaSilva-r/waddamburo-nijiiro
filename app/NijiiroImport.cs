@@ -83,6 +83,16 @@ internal sealed class NijiiroImport(string folder, ImportSource? dump, NijiiroKe
     public static List<string> Missing(string root, bool songs) =>
         [.. (songs ? Required.Append("fumen").Append("sound/song_*.nus3bank") : Required).Where(path => !there(root, path))];
 
+    /// <summary>
+    /// A release from before the screens the frontend runs (0.4, 0.8), told by its files: their scripts are Lua source in
+    /// <c>lua</c>, version 39 has them compiled in <c>script</c>. (Those releases' tables and charts aren't encrypted either.)
+    /// </summary>
+    public static bool IsOldRelease(IEnumerable<string> entries)
+    {
+        var places = entries.Select(static entry => Match(entry, songs: false)).OfType<string>().ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return places.Contains("Data/x64/datatable/musicinfo.bin") && !places.Contains("Data/x64/script/attract/title.tlb");
+    }
+
     private static bool there(string root, string path)
     {
         var full = Path.Combine(root, path);
@@ -153,6 +163,20 @@ internal sealed class NijiiroImport(string folder, ImportSource? dump, NijiiroKe
     {
         var mark = Path.Combine(folder, SourceName);
         var from = string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{source.Name}|{source.Size}");
+        // Before anything is written, or an earlier import given up for this one.
+        try
+        {
+            using var listing = source.Open();
+            var names = DumpImport.Names(listing);
+            if (IsOldRelease(names))
+                throw new NijiiroImportException(Strings.T("import.old_release"));
+            if (names.Count > 0 && !names.Any(entry => Match(entry, songs) is not null))
+                throw new NijiiroImportException(Strings.T("import.no_data"));
+        }
+        catch (Exception exception) when (unreadable(exception))
+        {
+            throw new NijiiroImportException(Strings.T("import.damaged", source.Name), exception);
+        }
         if (File.Exists(mark) && File.ReadAllText(mark) != from)
             Directory.Delete(folder, recursive: true); // our own copy of another dump
         Directory.CreateDirectory(folder);
@@ -188,9 +212,7 @@ internal sealed class NijiiroImport(string folder, ImportSource? dump, NijiiroKe
             using var stream = source.Open();
             import.Import(stream, token);
         }
-        // (SharpCompress's own exceptions are internal: matched by namespace.)
-        catch (Exception exception) when (exception is InvalidDataException or EndOfStreamException
-            || exception.GetType().Namespace?.StartsWith("SharpCompress", StringComparison.Ordinal) == true)
+        catch (Exception exception) when (unreadable(exception))
         {
             throw new NijiiroImportException(Strings.T("import.damaged", import.Current?.Entry ?? source.Name), exception);
         }
@@ -199,12 +221,18 @@ internal sealed class NijiiroImport(string folder, ImportSource? dump, NijiiroKe
         return root;
     }
 
+    // (SharpCompress's own exceptions are internal: matched by namespace.)
+    private static bool unreadable(Exception exception) => exception is InvalidDataException or EndOfStreamException
+        || exception.GetType().Namespace?.StartsWith("SharpCompress", StringComparison.Ordinal) == true;
+
     // Where the dump is: only its sounds are gone through.
     private string found(BlockingCollection<string> landed, CancellationToken token)
     {
         var root = new NijiiroCatalogProvider(folder).Root;
         if (!Directory.Exists(Path.Combine(root, "lumen")) && !Directory.Exists(Path.Combine(root, "sound")))
             throw new NijiiroImportException(Strings.T("import.no_data"));
+        if (there(root, "datatable/musicinfo.bin") && !there(root, "script/attract/title.tlb"))
+            throw new NijiiroImportException(Strings.T("import.old_release"));
         requireWhole(root);
         var banks = Directory.EnumerateFiles(Path.Combine(root, "sound"), "*.nus3bank")
             .Where(path => Match("x64/sound/" + Path.GetFileName(path), songs) is not null).ToArray();

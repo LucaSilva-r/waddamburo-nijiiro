@@ -29,6 +29,21 @@ public sealed class NijiiroImportTests
     [InlineData("Executable/Release/sound/a.nus3bank")]
     public void WhatNothingUsesStaysOut(string entry) => Assert.Null(NijiiroImport.Match(entry, songs: true));
 
+    /// <summary>0.4 and 0.8 are refused by their file list, before anything is written; an archive of something else isn't called old.</summary>
+    [Theory]
+    [InlineData(true, "Data/x64/datatable/musicinfo.bin", "Data/x64/lua/entry/entry.lua")]
+    [InlineData(false, "Data/x64/datatable/musicinfo.bin", "Data/x64/lua/entry/entry.lua", "Data/X64/Script/attract/title.tlb")]
+    [InlineData(false, "Data/x64/sound/a.nus3bank")]
+    public void AnOlderReleaseIsToldByItsFiles(bool old, params string[] entries)
+    {
+        using var zip = new MemoryStream();
+        using (var archive = new System.IO.Compression.ZipArchive(zip, System.IO.Compression.ZipArchiveMode.Create, leaveOpen: true))
+            foreach (var entry in entries)
+                archive.CreateEntry("Nijiiro/" + entry);
+        zip.Position = 0;
+        Assert.Equal(old, NijiiroImport.IsOldRelease(Cli.DumpImport.Names(zip)));
+    }
+
     /// <summary>
     /// With the player's own dump (WADDAMBURO_NIJIIRO_DUMP: a zip, or an unpacked folder as on a PC), its keys
     /// (WADDAMBURO_NIJIIRO_KEY; with WADDAMBURO_NIJIIRO_CHART_KEY its songs too) and vgmstream (WADDAMBURO_VGMSTREAM):
