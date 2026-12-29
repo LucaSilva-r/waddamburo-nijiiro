@@ -112,8 +112,16 @@ internal sealed class NijiiroImport(string folder, ImportSource? dump, NijiiroKe
     /// <inheritdoc cref="Look(string)"/>
     public static Dump? Look(ImportSource source)
     {
-        using var stream = source.Open();
-        var listed = DumpImport.List(stream);
+        List<(string Name, long Size)> listed;
+        try
+        {
+            using var stream = source.Open();
+            listed = [.. DumpImport.List(stream)];
+        }
+        catch (Exception exception) when (unreadable(exception))
+        {
+            throw new NijiiroImportException(Strings.T("import.cut", source.Name), exception);
+        }
         if (listed.Count == 0)
             return new Dump(true, null); // an update package lists nothing: the import finds out
         var files = listed.Select(static file => Match(file.Name, screens: true, songs: true)).OfType<string>().ToHashSet(StringComparer.OrdinalIgnoreCase);

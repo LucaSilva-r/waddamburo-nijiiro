@@ -40,6 +40,26 @@ public sealed class NijiiroImportTests
     public void SongsAloneTakeNoScreens(string entry, bool taken) => Assert.Equal(taken, NijiiroImport.Match(entry, screens: false, songs: true) is not null);
 
     /// <summary>Songs alone leave the frontend and the keys of other installations; the screens' folder goes first.</summary>
+    /// <summary>A zip or 7z still being copied is said to be one, in place of its reader's own words.</summary>
+    [Theory]
+    [InlineData("dump.zip", 100)]
+    [InlineData("dump.7z", 32)]
+    public void AHalfCopiedDumpIsSaidToBeOne(string name, int kept)
+    {
+        var whole = new MemoryStream();
+        if (name.EndsWith(".zip", StringComparison.Ordinal))
+            using (var zip = new System.IO.Compression.ZipArchive(whole, System.IO.Compression.ZipArchiveMode.Create, leaveOpen: true))
+                zip.CreateEntry("Data/x64/datatable/musicinfo.bin").Open().Dispose();
+        else // a 7z's first 32 bytes: its signature, version, checksum, and where its list of files is (far past the end)
+        {
+            byte[] place = [.. BitConverter.GetBytes(4_000_000_000L), .. BitConverter.GetBytes(1000L), 1, 2, 3, 4];
+            whole.Write([0x37, 0x7A, 0xBC, 0xAF, 0x27, 0x1C, 0, 4, 0x94, 0x18, 0xA2, 0xF2, .. place]);
+        }
+        var half = whole.ToArray()[..kept];
+        var problem = Assert.Throws<NijiiroImportException>(() => NijiiroImport.Look(new Sync.ImportSource(name, half.Length, () => new MemoryStream(half))));
+        Assert.Equal(Strings.T("import.cut", name), problem.Message);
+    }
+
     [Fact]
     public void WhatWasImportedIsSet()
     {

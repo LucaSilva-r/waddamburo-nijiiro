@@ -93,6 +93,7 @@ internal static class NijiiroImportScreen
                 catch (Exception exception) // whatever an archive's reader throws: the file can't be used
                 {
                     problem = exception.Message;
+                    Console.Error.WriteLine($"The dump can't be read: {exception}");
                 }
                 answers.Enqueue(() =>
                 {

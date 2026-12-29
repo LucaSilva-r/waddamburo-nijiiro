@@ -58,7 +58,7 @@ internal sealed class NijiiroModule : FrontendModule
     [ModuleInitializer]
     internal static void Register() => NativeAudioDecoder.GameSounds = BankSoundStream.Open;
 
-    // ponytail: no import on iOS and the Switch yet: neither has a file picker of ours nor the dump's folder at hand.
+    // ponytail: no import on the Switch yet.
     public override Func<ImportPlace, ArcadeSettings?>? Import =>
         Boot.ImportFolder is not null || !PlatformInfo.IsMobile && !PlatformInfo.IsSwitch ? NijiiroImportScreen.Run : null;
 
