@@ -193,6 +193,8 @@ public sealed class NijiiroTexturePool(SdlApplication application)
 
     private RenderTextureId uploadAs(LumenTextureContent texture)
     {
+        if (texture.Astc)
+            return application.UploadAstc(checked((uint)texture.Width), checked((uint)texture.Height), texture.Bc7.Span, texture.Opacity.Span);
         if (!texture.Bc7.IsEmpty)
         {
             if (application.SupportsBc7 && texture.Width % 4 == 0 && texture.Height % 4 == 0)
