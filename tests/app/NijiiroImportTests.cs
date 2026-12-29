@@ -1,0 +1,106 @@
+using Waddamburo.App.Frontends;
+using Waddamburo.App.Sync;
+using Waddamburo.Formats.Nut;
+using Waddamburo.Platform.Sdl.Media;
+using Waddamburo.Providers.Stock;
+
+namespace Waddamburo.App.Tests;
+
+public sealed class NijiiroImportTests
+{
+    [Theory]
+    [InlineData("Dump/Data/x64/sound/se_common_v12a.nus3bank", "Data/x64/sound/se_common_v12a.nus3bank", true)]
+    [InlineData(@"SBWY\Data\X64\LUMEN\000_default\common\credit.nulm", "Data/x64/lumen/000_default/common/credit.nulm", true)]
+    [InlineData("datatable/musicinfo.bin", "Data/x64/datatable/musicinfo.bin", true)]
+    [InlineData("Data/x64/sound/song_abc.nus3bank", "Data/x64/sound/song_abc.nus3bank", false)]
+    [InlineData("Data/x64/fumen/abc/abc_m.bin", "Data/x64/fumen/abc/abc_m.bin", false)]
+    [InlineData("Data/x64/lumen/001_miku/a.nulm", "Data/x64/lumen/001_miku/a.nulm", false)]
+    public void ADumpsFilesFindTheirPlace(string entry, string place, bool withoutSongs)
+    {
+        Assert.Equal(place, NijiiroImport.Match(entry, songs: true));
+        Assert.Equal(withoutSongs ? place : null, NijiiroImport.Match(entry, songs: false));
+    }
+
+    [Theory]
+    [InlineData("Data/x64/movie/demo.wmv")]
+    [InlineData("Data/x64/font/kr_30.nutexb")]
+    [InlineData("Data/x64/lumen/test/a.nulm")]
+    [InlineData("Data/x64/sound/../../../sound/a.nus3bank")]
+    [InlineData("Executable/Release/sound/a.nus3bank")]
+    public void WhatNothingUsesStaysOut(string entry) => Assert.Null(NijiiroImport.Match(entry, songs: true));
+
+    /// <summary>
+    /// With the player's own dump (WADDAMBURO_NIJIIRO_DUMP: a zip, or an unpacked folder as on a PC), its keys
+    /// (WADDAMBURO_NIJIIRO_KEY) and vgmstream (WADDAMBURO_VGMSTREAM): everything is taken and converted, and a second run
+    /// finds it done.
+    /// </summary>
+    [Fact]
+    public void AWholeDumpIsTakenAndConverted()
+    {
+        if (Environment.GetEnvironmentVariable("WADDAMBURO_NIJIIRO_DUMP") is not { } dump || Environment.GetEnvironmentVariable("WADDAMBURO_VGMSTREAM") is not { } vgmstream)
+            return;
+        Assert.False(string.IsNullOrEmpty(Environment.GetEnvironmentVariable("XDG_CACHE_HOME")), "Set XDG_CACHE_HOME to an empty folder: this run must not reach the player's caches.");
+        var folder = Directory.CreateTempSubdirectory("nijiiro-import").FullName;
+        var (cache, game) = (Vgmstream.CacheDirectory, Vgmstream.GameFolder);
+        try
+        {
+            // The caches are made first, and only under an XDG_CACHE_HOME of the run's own: setting CacheDirectory to a folder
+            // that is not there MOVES the player's real cache into it, and this test deletes its folder.
+            Directory.CreateDirectory(Path.Combine(folder, "cache"));
+            Directory.CreateDirectory(Path.Combine(folder, "game"));
+            (Vgmstream.CacheDirectory, Vgmstream.GameFolder) = (Path.Combine(folder, "cache"), Path.Combine(folder, "game"));
+            File.Copy(vgmstream, Path.Combine(Vgmstream.GameFolder, "vgmstream-wasm.zip"));
+            var keys = NijiiroKeys.Parse(Environment.GetEnvironmentVariable("WADDAMBURO_NIJIIRO_KEY"), null);
+            var archive = File.Exists(dump);
+            var into = archive ? Path.Combine(folder, "Nijiiro") : dump;
+            ImportSource? source = archive ? new(Path.GetFileName(dump), new FileInfo(dump).Length, () => File.OpenRead(dump)) : null;
+            foreach (var time in (string[])["first", "again"])
+            {
+                var clock = System.Diagnostics.Stopwatch.StartNew();
+                var import = new NijiiroImport(into, source, keys, songs: false, astc: archive);
+                import.Run(CancellationToken.None);
+                Console.WriteLine($"{time}: {import.Files} files, {clock.Elapsed.TotalSeconds:F1} s");
+            }
+            if (!archive)
+                return;
+            var root = Path.Combine(into, "Data", "x64");
+            foreach (var bank in Directory.EnumerateFiles(Path.Combine(root, "sound"), "*.nus3bank"))
+            {
+                foreach (var tone in Formats.Audio.Nus3BankIndex.Load(bank).PlayableTones)
+                    Assert.NotNull(Vgmstream.Converted(bank, tone.Subsong));
+                using var decoder = new NativeAudioDecoder(bank, 48000, 2, 1);
+                Assert.True(decoder.Info.SampleRate > 0);
+            }
+            Assert.All(Directory.EnumerateFiles(Path.Combine(root, "lumen"), "*.nutexb", SearchOption.AllDirectories).Take(20),
+                static path => Assert.NotEqual(NutexbFile.FormatBc7, NutexbFile.Parse(File.ReadAllBytes(path)).Format));
+            Assert.Empty(Directory.EnumerateFiles(into, "*.part", SearchOption.AllDirectories));
+            Assert.Throws<NijiiroImportException>(() => new NijiiroImport(into, source, NijiiroKeys.None, songs: false, astc: true).Run(CancellationToken.None));
+        }
+        finally
+        {
+            (Vgmstream.CacheDirectory, Vgmstream.GameFolder) = (cache, game);
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    /// <summary>A dump without its sounds is refused, whatever else it has.</summary>
+    [Fact]
+    public void AnIncompleteDumpNamesWhatIsMissing()
+    {
+        var root = Directory.CreateTempSubdirectory("nijiiro-missing").FullName;
+        try
+        {
+            Directory.CreateDirectory(Path.Combine(root, "sound"));
+            File.WriteAllText(Path.Combine(root, "sound", "se_common_v12a.nus3bank"), "x");
+            var missing = NijiiroImport.Missing(root, songs: true);
+            Assert.DoesNotContain("sound/se_common_v12a.nus3bank", missing);
+            Assert.Contains("sound/voice_enso_v12a.nus3bank", missing);
+            Assert.Contains("fumen", missing);
+            Assert.DoesNotContain("fumen", NijiiroImport.Missing(root, songs: false));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+}

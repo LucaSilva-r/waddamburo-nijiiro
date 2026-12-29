@@ -5,6 +5,7 @@ using Waddamburo.Game.Flow;
 using Waddamburo.Game.Gameplay;
 using Waddamburo.Game.Scenes;
 using Waddamburo.Game.Sound;
+using Waddamburo.Platform.Sdl.Media;
 using Waddamburo.Platform.Sdl.Rendering;
 using Waddamburo.Providers.Stock;
 using Waddamburo.Game.Don;
@@ -46,6 +47,11 @@ internal sealed class NijiiroModule : FrontendModule
         return full ? HomeMenu.NijiiroProblemText(new NijiiroCatalogProvider(data,
             keys: NijiiroKeys.Parse(arcade.NijiiroDatatableKey, arcade.NijiiroFumenKey))) : null;
     }
+
+    // Its sounds need the player's vgmstream, which only runs where .NET code can be made at run time (not on iOS and the Switch).
+    public override Func<ImportPlace, ArcadeSettings?>? Import => VgmstreamModule.Supported ? NijiiroImportScreen.Run : null;
+
+    public override string ImportLabel => Strings.T("service.import_nijiiro");
 
     public override string? MovieRoot(ArcadeSettings arcade) =>
         NijiiroInstallation.DataFolder(arcade) is { } data ? Path.Combine(data, "lumen") : null;
