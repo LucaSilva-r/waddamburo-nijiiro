@@ -75,6 +75,7 @@ public sealed class NijiiroSoundTests
     {
         if (Environment.GetEnvironmentVariable("WADDAMBURO_NIJIIRO_SOUND") is not { } bank || Environment.GetEnvironmentVariable("WADDAMBURO_NIJIIRO_WAV") is not { } wav)
             return;
+        Frontends.NijiiroModule.Register(); // run alone, nothing has loaded the game yet
         var (ours, theirs) = (samples(bank), samples(wav));
         Assert.Equal(theirs.Count, ours.Count);
         double signal = 0, off = 0;
@@ -82,12 +83,26 @@ public sealed class NijiiroSoundTests
             (signal, off) = (signal + theirs[index] * theirs[index], off + Math.Pow(ours[index] - theirs[index], 2));
         Assert.True(10 * Math.Log10(signal / off) > 25, $"{10 * Math.Log10(signal / off):F1} dB");
 
+        // Its preview: from the bank's own cue, and a jump there gives what playing up to it does.
+        var cue = Providers.Stock.NijiiroCatalogProvider.BankPreviewStart(bank);
+        Assert.True(cue > TimeSpan.Zero);
+        foreach (var song in Directory.EnumerateFiles(Path.GetDirectoryName(bank)!, "song_*.nus3bank"))
+            Assert.Equal(Formats.Audio.Nus3BankIndex.Load(song).PlayableTones[0].PreviewStart, Providers.Stock.NijiiroCatalogProvider.BankPreviewStart(song));
+        using var jumped = new NativeAudioDecoder(bank);
+        var frame = (ulong)(cue!.Value.TotalSeconds * jumped.Info.SampleRate);
+        jumped.Seek(frame);
+        var heard = new float[9600];
+        var count = jumped.Read(heard);
+        Assert.True(count > 0);
+        for (var index = 0; index < count; index++)
+            Assert.Equal(ours[(int)frame * (int)jumped.Info.Channels + index], heard[index], 1e-4);
+
         static List<float> samples(string path)
         {
             using var decoder = new NativeAudioDecoder(path);
             var (all, buffer) = (new List<float>(), new float[8192]);
-            while (decoder.Read(buffer) is > 0 and var count)
-                all.AddRange(buffer.AsSpan(0, count));
+            while (decoder.Read(buffer) is > 0 and var read)
+                all.AddRange(buffer.AsSpan(0, read));
             return all;
         }
     }
