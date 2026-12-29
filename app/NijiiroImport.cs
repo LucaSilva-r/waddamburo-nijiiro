@@ -42,16 +42,38 @@ internal sealed class NijiiroImport(string folder, ImportSource? dump, NijiiroKe
     ];
 
     private DumpImport? _reading;
-    private int _converted, _found;
+    private readonly ImportProgress _progress = new();
     private volatile bool _read;
 
     /// <summary>Files in place.</summary>
-    public int Files => _reading?.Files ?? Volatile.Read(ref _found);
+    public int Files => _reading?.Files ?? _progress.Total;
 
-    /// <summary>How it goes, for the screen.</summary>
-    public string Progress => _reading is { } reading && !_read
-        ? Strings.T("import.progress", reading.Progress, reading.Files, Volatile.Read(ref _converted))
-        : _found == 0 ? Strings.T("import.checking") : Strings.T("import.converting", Volatile.Read(ref _converted), Volatile.Read(ref _found));
+    /// <summary>How it goes, for the screen: the unpacking, what is left to convert, how long that may take, and what each
+    /// core is at.</summary>
+    public IEnumerable<string> Progress()
+    {
+        if (_progress.Total == 0)
+            return [Strings.T("import.checking")];
+        var sounds = _progress.Running.Where(static file => isBank(file.Path)).ToArray(); // pictures are done in a moment
+        return
+        [
+            .. _reading is { } reading && !_read ? [Strings.T("import.unpacking", reading.Progress)] : Array.Empty<string>(),
+            Strings.T("import.converting", _progress.Done, _progress.Total, _progress.Total - _progress.Done),
+            _progress.Left(TimeProvider.System.GetTimestamp()) switch
+            {
+                null => Strings.T("import.left_unknown"),
+                { TotalMinutes: < 1 } => Strings.T("import.left_soon"),
+                { TotalHours: < 1 } left => Strings.T("import.left_minutes", (int)Math.Ceiling(left.TotalMinutes)),
+                { } left => Strings.T("import.left_hours", (int)left.TotalHours, left.Minutes),
+            },
+            "",
+            // Two to a line, four on a PC of many cores: the page has room for few lines.
+            .. sounds.Select(static file => $"{file.Name} {file.Share:P0}").Chunk(sounds.Length > 8 ? 4 : 2).Select(static pair => string.Join("      ", pair)),
+        ];
+    }
+
+    // What a file costs to convert, in bytes of sound: a picture's block is copied into another format, a sound decoded and encoded.
+    private static double cost(string path, long size) => isBank(path) ? size : size * .15;
 
     /// <summary>
     /// A dump's file by its place under <c>Data/x64</c>, wherever that sits in it; null: not needed. The screens' and sounds'
@@ -111,14 +133,19 @@ internal sealed class NijiiroImport(string folder, ImportSource? dump, NijiiroKe
         // Bounded: reading waits for the converting, so a phone never holds many originals at once.
         using var landed = new BlockingCollection<string>(dump is null ? 1 << 16 : 64);
         Exception? failure = null;
-        var workers = Enumerable.Range(0, Math.Clamp(Environment.ProcessorCount - 2, 2, 8)).Select(_ => Task.Factory.StartNew(() =>
+        var workers = Enumerable.Range(0, Math.Clamp(Environment.ProcessorCount, 2, 16)).Select(_ => Task.Factory.StartNew(() =>
         {
             try
             {
                 foreach (var path in landed.GetConsumingEnumerable(stop.Token))
                 {
-                    convert(path);
-                    Interlocked.Increment(ref _converted);
+                    var file = _progress.Start(path);
+                    convert(path, share =>
+                    {
+                        stop.Token.ThrowIfCancellationRequested(); // a song takes a phone half a minute
+                        file.Share = share * .75; // the rest: saving it as Opus
+                    });
+                    _progress.Finish(file);
                 }
             }
             catch (OperationCanceledException)
@@ -167,11 +194,14 @@ internal sealed class NijiiroImport(string folder, ImportSource? dump, NijiiroKe
         try
         {
             using var listing = source.Open();
-            var names = DumpImport.Names(listing);
-            if (IsOldRelease(names))
+            var files = DumpImport.List(listing);
+            if (IsOldRelease(files.Select(static file => file.Name)))
                 throw new NijiiroImportException(Strings.T("import.old_release"));
-            if (names.Count > 0 && !names.Any(entry => Match(entry, songs) is not null))
+            if (files.Count > 0 && !files.Any(file => Match(file.Name, songs) is not null))
                 throw new NijiiroImportException(Strings.T("import.no_data"));
+            foreach (var (name, size) in files)
+                if (Match(name, songs) is { } place && Path.Combine(folder, place) is var path && (isBank(path) || astc && isPicture(path)))
+                    _progress.Expect(path, cost(path, size));
         }
         catch (Exception exception) when (unreadable(exception))
         {
@@ -194,17 +224,20 @@ internal sealed class NijiiroImport(string folder, ImportSource? dump, NijiiroKe
         var root = Path.Combine(folder, "Data", "x64");
         var import = _reading = new DumpImport(folder, entry => Match(entry, songs))
         {
-            Kept = static (path, size) => converted(path),
+            Kept = (path, size) =>
+            {
+                var kept = converted(path);
+                if (kept)
+                    _progress.Skip(path);
+                return kept;
+            },
             Landed = path =>
             {
                 // The key is tried as soon as the first table is there.
                 if (Path.GetFileName(path).Equals("musicinfo.bin", StringComparison.OrdinalIgnoreCase))
                     requireKey(root);
                 if (isBank(path) || astc && isPicture(path))
-                {
-                    Interlocked.Increment(ref _found);
                     landed.Add(path, token);
-                }
             },
         };
         try
@@ -236,7 +269,8 @@ internal sealed class NijiiroImport(string folder, ImportSource? dump, NijiiroKe
         requireWhole(root);
         var banks = Directory.EnumerateFiles(Path.Combine(root, "sound"), "*.nus3bank")
             .Where(path => Match("x64/sound/" + Path.GetFileName(path), songs) is not null).ToArray();
-        Volatile.Write(ref _found, banks.Length);
+        foreach (var bank in banks)
+            _progress.Expect(bank, cost(bank, new FileInfo(bank).Length));
         foreach (var bank in banks)
             landed.Add(bank, token);
         return root;
@@ -266,7 +300,7 @@ internal sealed class NijiiroImport(string folder, ImportSource? dump, NijiiroKe
         }
     }
 
-    private void convert(string path)
+    private void convert(string path, Action<double> progress)
     {
         if (!isBank(path))
         {
@@ -278,9 +312,9 @@ internal sealed class NijiiroImport(string folder, ImportSource? dump, NijiiroKe
         }
         var streams = Nus3BankIndex.Load(path).PlayableTones.Length;
         // A song is one tune, which the game asks for as the bank's default stream (0): the cache keeps it under that.
-        var whole = dump is not null ? Vgmstream.ConvertInPlace(path, streams)
-            : Path.GetFileName(path).StartsWith("song_", StringComparison.OrdinalIgnoreCase) ? Vgmstream.TryPrepareOpus(path) is not null
-            : Enumerable.Range(1, streams).All(stream => Vgmstream.TryPrepareOpus(path, (uint)stream) is not null);
+        var whole = dump is not null ? Vgmstream.ConvertInPlace(path, streams, progress)
+            : Path.GetFileName(path).StartsWith("song_", StringComparison.OrdinalIgnoreCase) ? Vgmstream.TryPrepareOpus(path, 0, progress) is not null
+            : Enumerable.Range(1, streams).All(stream => Vgmstream.TryPrepareOpus(path, (uint)stream, progress) is not null);
         if (!whole)
             throw new NijiiroImportException(Strings.T("import.bad_sound", Path.GetFileName(path)));
     }

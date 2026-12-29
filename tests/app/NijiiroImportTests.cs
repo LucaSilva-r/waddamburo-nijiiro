@@ -41,7 +41,24 @@ public sealed class NijiiroImportTests
             foreach (var entry in entries)
                 archive.CreateEntry("Nijiiro/" + entry);
         zip.Position = 0;
-        Assert.Equal(old, NijiiroImport.IsOldRelease(Cli.DumpImport.Names(zip)));
+        Assert.Equal(old, NijiiroImport.IsOldRelease(Cli.DumpImport.List(zip).Select(static file => file.Name)));
+    }
+
+    /// <summary>The estimate follows the pace, a running file's share included; what an earlier import left done doesn't count.</summary>
+    [Fact]
+    public void TheTimeLeftFollowsThePace()
+    {
+        var progress = new ImportProgress();
+        foreach (var name in (string[])["a", "b", "c", "old"])
+            progress.Expect(name + ".nus3bank", 100);
+        progress.Skip("old.nus3bank");
+        progress.Finish(progress.Start("old.nus3bank"));
+        Assert.Null(progress.Left(0));
+        progress.Finish(progress.Start("a.nus3bank"));
+        progress.Start("b.nus3bank").Share = .5;
+        var left = progress.Left(30 * System.Diagnostics.Stopwatch.Frequency); // 150 of 300 in 30 s
+        Assert.Equal(30, left!.Value.TotalSeconds, 1);
+        Assert.Equal((2, 4, "b"), (progress.Done, progress.Total, Assert.Single(progress.Running).Name));
     }
 
     /// <summary>
@@ -74,6 +91,7 @@ public sealed class NijiiroImportTests
             {
                 var clock = System.Diagnostics.Stopwatch.StartNew();
                 var import = new NijiiroImport(into, source, keys, songs, astc: archive);
+                using var said = new Timer(_ => Console.WriteLine(string.Join(" | ", import.Progress())), null, 10_000, 10_000);
                 import.Run(CancellationToken.None);
                 Console.WriteLine($"{time}: {import.Files} files, {clock.Elapsed.TotalSeconds:F1} s");
             }

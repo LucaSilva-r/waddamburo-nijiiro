@@ -160,18 +160,32 @@ internal static class NijiiroImportScreen
             });
         }
 
-        progress = new OverlayPage(() => Strings.T("service.import_nijiiro"), () => ended is null
-            ? [new OverlayRow(Strings.T("import.cancel"), Enter: () => stop?.Cancel())]
+        var confirm = new OverlayPage(() => Strings.T("service.import_nijiiro"), () =>
+        [
+            new OverlayRow(Strings.T("import.keep_going"), Enter: menu.Pop),
+            new OverlayRow(Strings.T("import.cancel"), Enter: () => { stop?.Cancel(); menu.Pop(); }),
+        ], Centred: true, Legend: false, Message: () => Strings.T("import.cancel_confirm"));
+        bool cancelling() => ended is null && stop?.IsCancellationRequested == true;
+
+        progress = new OverlayPage(() => Strings.T("service.import_nijiiro"), () => cancelling() ? [new OverlayRow("")]
+            : ended is null ? [new OverlayRow(Strings.T("import.cancel"), Enter: () => menu.Push(confirm))]
             : filled is not null ? [new OverlayRow(Strings.T("import.play"), Enter: application.RequestQuit)]
             : [
                 new OverlayRow(Strings.T("first_setup.import_back"), Enter: menu.Pop),
                 .. report is not null && Boot.OpenGameFiles is { } files ? [new OverlayRow(Strings.T("menu.game_files"), Enter: files)] : Array.Empty<OverlayRow>(),
             ],
             Centred: true, Legend: false,
-            Back: () => { if (ended is not null && filled is null) menu.Pop(); },
+            Back: () =>
+            {
+                if (ended is null && !cancelling())
+                    menu.Push(confirm);
+                else if (ended is not null && filled is null)
+                    menu.Pop();
+            },
             Body: () => ended is { } end
                 ? [end, .. report is null ? [] : new[] { ("", OverlayMenu.White), (Strings.T("first_setup.import_report", report), OverlayMenu.White) }]
-                : [(import?.Progress ?? "", OverlayMenu.White)],
+                : cancelling() ? [(Strings.T("import.cancelling"), OverlayMenu.Yellow)]
+                : [.. (import?.Progress() ?? []).Select(static line => (line, OverlayMenu.White))],
             Footer: () => ended is null ? [(OverlayMenu.upper(Strings.T("import.keep_open")), OverlayMenu.Cyan)] : []);
 
         menu.Open(new OverlayPage(() => Strings.T("service.import_nijiiro"), () =>
