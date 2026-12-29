@@ -60,6 +60,17 @@ public sealed class NijiiroImportTests
         Assert.Equal(Strings.T("import.cut", name), problem.Message);
     }
 
+    /// <summary>A copied key is taken with the spaces and line ends around it, and nothing else is.</summary>
+    [Fact]
+    public void OnlyAWholeKeyIsPasted()
+    {
+        var key = string.Concat(Enumerable.Repeat("0aF9", 16));
+        Assert.Equal(key, NijiiroImportScreen.CopiedKey($" {key[..32]}\n{key[32..]}\r\n"));
+        Assert.Null(NijiiroImportScreen.CopiedKey(key[1..]));
+        Assert.Null(NijiiroImportScreen.CopiedKey(key[1..] + "g"));
+        Assert.Null(NijiiroImportScreen.CopiedKey(""));
+    }
+
     [Fact]
     public void WhatWasImportedIsSet()
     {

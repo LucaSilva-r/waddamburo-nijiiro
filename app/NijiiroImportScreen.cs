@@ -29,6 +29,10 @@ internal static class NijiiroImportScreen
         };
     }
 
+    /// <summary>The key in what was copied, spaces and line ends around or in it aside; null: there is none.</summary>
+    public static string? CopiedKey(string clipboard) =>
+        string.Concat(clipboard.Where(static c => !char.IsWhiteSpace(c))) is { Length: 64 } copied && copied.All(char.IsAsciiHexDigit) ? copied : null;
+
     public static ArcadeSettings? Run(ImportPlace place)
     {
         var (application, fonts) = SetupScreen.OpenWindow();
@@ -48,6 +52,8 @@ internal static class NijiiroImportScreen
         key.Set(place.Settings.NijiiroDatatableKey);
         chartKey.Set(place.Settings.NijiiroFumenKey);
         OverlayTextField? typing = null;
+        var before = ""; // what the field typed in held
+        var keyboardUp = false; // the screen keyboard has come up for it
 
         NijiiroImport? import = null;
         Task? running = null;
@@ -116,17 +122,38 @@ internal static class NijiiroImportScreen
             });
         }
 
-        // The key as it was copied, if the clipboard holds one; else typed.
-        void enter(OverlayTextField field)
+        // A key's row: pasted, or typed. (iOS asks the player before it hands over what was copied: only when they chose to paste.)
+        void enter(OverlayTextField field, string name) => menu.Push(new OverlayPage(() => name,
+            () =>
+            [
+                new OverlayRow(Strings.T("import.paste"), Enter: () => { menu.Pop(); paste(field); }),
+                new OverlayRow(Strings.T("import.type"), Enter: () => { menu.Pop(); type(field); }),
+                new OverlayRow(Strings.T("first_setup.import_back"), Enter: menu.Pop),
+            ], Centred: true, Legend: false));
+
+        void paste(OverlayTextField field)
         {
-            if (SdlApplication.GetClipboard().Trim() is { Length: 64 } copied && copied.All(char.IsAsciiHexDigit) && !copied.Equals(field.Text, StringComparison.OrdinalIgnoreCase))
-            {
+            if (CopiedKey(SdlApplication.GetClipboard()) is { } copied)
                 field.Set(copied);
-                return;
-            }
-            typing = field;
+            else
+                fail(Strings.T("import.nothing_copied"));
+        }
+
+        void type(OverlayTextField field)
+        {
+            (typing, before, keyboardUp) = (field, field.Text, false);
+            if (field.Text.Length == 64)
+                field.Set(""); // another key in its place
             application.TakeTypedText();
             application.StartTextInput();
+        }
+
+        void endTyping()
+        {
+            if (typing is { Text.Length: 0 } field)
+                field.Set(before); // nothing typed: as it was
+            typing = null;
+            application.StopTextInput();
         }
 
         string keyText(OverlayTextField field) => typing == field ? $"{field.Shown(typing: true)}"
@@ -261,9 +288,9 @@ internal static class NijiiroImportScreen
                 Enter: () => { if (phone) pickArchive(source => { dump = source; look(() => NijiiroImport.Look(source)); }); else application.PickFolder(folder); },
                 Hint: Strings.T(phone ? "import.dump.hint" : "import.dump.hint_pc")),
             // The keys near the top: a phone's keyboard covers the lower two thirds.
-            .. seen?.Encrypted != false ? [new OverlayRow(Strings.T("import.key"), 300, () => keyText(key), 640, Enter: () => enter(key), Hint: Strings.T("import.key.hint"))]
+            .. seen?.Encrypted != false ? [new OverlayRow(Strings.T("import.key"), 300, () => keyText(key), 640, Enter: () => enter(key, Strings.T("import.key")), Hint: Strings.T("import.key.hint"))]
                 : Array.Empty<OverlayRow>(),
-            .. songs && seen?.Encrypted != false ? [new OverlayRow(Strings.T("import.chart_key"), 300, () => keyText(chartKey), 640, Enter: () => enter(chartKey), Hint: Strings.T("import.chart_key.hint"))]
+            .. songs && seen?.Encrypted != false ? [new OverlayRow(Strings.T("import.chart_key"), 300, () => keyText(chartKey), 640, Enter: () => enter(chartKey, Strings.T("import.chart_key")), Hint: Strings.T("import.chart_key.hint"))]
                 : Array.Empty<OverlayRow>(),
             // An older release has none that can run: its songs are all there is to take.
             .. seen?.Screens != false ? [new OverlayRow(Strings.T("import.screens"), 300, () => $"{{{Strings.T(screens ? "menu.yes" : "menu.no")}}}", 640,
@@ -287,13 +314,13 @@ internal static class NijiiroImportScreen
             var presses = new SdlKeyboardSnapshot(keys.Presses.Select(static press => press.Key));
             if (typing is { } field)
             {
-                menu.Tick(SdlKeyboardSnapshot.Empty, SdlKeyboardSnapshot.Empty, false); // the blink only
+                menu.Tick(SdlKeyboardSnapshot.Empty, SdlKeyboardSnapshot.Empty, false, readPointer: false); // the blink only
                 field.Edit(application.TakeTypedText(), presses);
-                if (presses.IsDown(SdlKeyboardKey.Enter) || presses.IsDown(SdlKeyboardKey.Escape))
-                {
-                    typing = null;
-                    application.StopTextInput();
-                }
+                var hidden = keyboardUp && !application.ScreenKeyboardShown; // by the player
+                keyboardUp |= application.ScreenKeyboardShown;
+                if (hidden || field.Text.Length == 64 || presses.IsDown(SdlKeyboardKey.Enter) || presses.IsDown(SdlKeyboardKey.Escape)
+                    || application.PointerEvents.Any(static input => input.Kind == Waddamburo.Lumen.Runtime.LumenPointerKind.Up)) // a tap anywhere
+                    endTyping();
                 return;
             }
             menu.Tick(presses, keys, presses.IsDown(SdlKeyboardKey.Escape));
