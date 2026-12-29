@@ -1,0 +1,22 @@
+# .NET build output and local tooling
+bin/
+obj/
+.vs/
+.idea/
+*.user
+.editor/
+
+# Original game files never belong here
+*.ddp
+*.lm
+*.nulm
+*.nut
+*.nutexb
+*.nub
+*.nus3bank
+*.nud
+*.pam
+*.tja
+*.ttf
+*.otf
+*.wav
