@@ -241,6 +241,9 @@ internal sealed partial class NijiiroSceneFlow : FlowScene
         }
         if (_leaving)
             return;
+        // A cabinet's Escape is its service menu.
+        if (input.Escape && Shell.Arcade.Home && leaveScene())
+            return;
         _players.ReadCard();
         // Every bound drum or controller input reads as its pad's key (SdlInputBindings.Pads: 1P D F J K, 2P Z X C V); the
         // shell adds the pads to the arrows and Enter.
@@ -255,7 +258,6 @@ internal sealed partial class NijiiroSceneFlow : FlowScene
                 SdlKeyboardKey.Right or SdlKeyboardKey.K or SdlKeyboardKey.V => NijiiroInputAction.Right,
                 SdlKeyboardKey.Enter or SdlKeyboardKey.Space or SdlKeyboardKey.F or SdlKeyboardKey.J or SdlKeyboardKey.X
                     or SdlKeyboardKey.C => NijiiroInputAction.Confirm,
-                SdlKeyboardKey.Backspace => NijiiroInputAction.Cancel,
                 _ => null,
             };
             if (action is { } pressed)
@@ -268,11 +270,6 @@ internal sealed partial class NijiiroSceneFlow : FlowScene
                 };
                 if (Shell.Active.Id == FlowScenes.DaniSelect && _screen is { BrowsingDan: true } picker)
                 {
-                    if (pressed == NijiiroInputAction.Cancel)
-                    {
-                        leave(FlowScenes.SongSelect, Shell.Screens.DanExitCover);
-                        return;
-                    }
                     if (pressed == NijiiroInputAction.Confirm && _courses.ElementAtOrDefault(picker.SelectedDan - 1) is not { Playable: true })
                     {
                         Shell.Sync.Notices.AddLocal("Course unavailable. Check the required charts.");

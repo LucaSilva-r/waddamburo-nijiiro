@@ -25,7 +25,7 @@ internal sealed class NijiiroModule : FrontendModule
 {
     /// <summary>What the frontend offers.</summary>
     public static Frontend Offers { get; } = new("nijiiro", GameMovies: false, GameSounds: false, Mascot: true, Attract: false,
-        Waiwai: false, AiBattle: false, Rewards: false, ScriptedScreens: true);
+        Waiwai: false, AiBattle: false, Rewards: false, ScriptedScreens: true) { CornerButtons = false };
 
     /// <summary>Our scripts and packages for it (games/nijiiro/skin).</summary>
     public static string Scripts => Path.Combine(InstalledSkins.ContentDirectory, "skins", "nijiiro");
@@ -44,6 +44,9 @@ internal sealed class NijiiroModule : FrontendModule
     {
         if (NijiiroInstallation.DataFolder(arcade) is not { } data || !File.Exists(Path.Combine(data, "script", "attract", "title.tlb")))
             return Strings.T("service.nijiiro_setup");
+        // Every sound of its screens goes through vgmstream once; an import on a phone has done that already.
+        if (Vgmstream.Converted(Path.Combine(data, "sound", "se_common_v12a.nus3bank"), 1) is null && !Vgmstream.IsInstalled)
+            return Strings.T("library.no_vgmstream");
         return full ? HomeMenu.NijiiroProblemText(new NijiiroCatalogProvider(data,
             keys: NijiiroKeys.Parse(arcade.NijiiroDatatableKey, arcade.NijiiroFumenKey))) : null;
     }

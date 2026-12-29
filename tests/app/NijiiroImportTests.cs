@@ -86,6 +86,10 @@ public sealed class NijiiroImportTests
         }
     }
 
+    /// <summary>Its movies draw no back, search, scores or notices button: the engine has to, or a phone is caught in its menus.</summary>
+    [Fact]
+    public void TheEngineDrawsItsCornerButtons() => Assert.False(NijiiroModule.Offers.CornerButtons);
+
     /// <summary>A dump without its sounds is refused, whatever else it has.</summary>
     [Fact]
     public void AnIncompleteDumpNamesWhatIsMissing()

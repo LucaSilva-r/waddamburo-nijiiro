@@ -5,6 +5,7 @@ using Waddamburo.Game.SongSelect;
 using Waddamburo.Lumen.Runtime;
 using Waddamburo.Skins.Nijiiro;
 using Waddamburo.Skins.Nijiiro.Lua;
+using Waddamburo.Skins.Nijiiro.Screens;
 
 namespace Waddamburo.App.Frontends;
 
@@ -19,7 +20,42 @@ internal sealed partial class NijiiroSceneFlow
     // The engine's flow under a screen on our script; null: the game's Lua runs it.
     private FlowScene? ownFlow => own ? songSelect : ownEntry ? entry : null;
 
-    public override bool Back() => ownFlow?.Back() == true;
+    // The game's own scenes know no mouse or finger: the touch drum plays them.
+    public override bool TakesPointer => ownFlow is not null || Shell.Active.Id == FlowScenes.Boot;
+
+    // Backspace, a controller's B or the drum's trill: a window of the dan select closes, else as Escape.
+    public override bool Back()
+    {
+        if (ownFlow is { } flow)
+            return flow.Back();
+        if (_leaving || _covered is not null || Shell.PlayRequests.Pending is not null)
+            return false;
+        if (Shell.Active.Id == FlowScenes.DaniSelect && _screen is { BrowsingDan: false } window)
+        {
+            window.HandleInput(NijiiroInputAction.Cancel, _players.MapSide(Shell.Credit.PlayerSide));
+            return true;
+        }
+        return leaveScene();
+    }
+
+    // Escape, a phone's back or our back button: out of the game's own scene whatever its script is doing (or if it failed to
+    // load), so nobody is caught in one. (The attract is left by a hit; no pause menu opens on any of these.)
+    private bool leaveScene()
+    {
+        if (Shell.Active.Id == FlowScenes.DaniSelect)
+            leave(FlowScenes.SongSelect, Shell.Screens.DanExitCover);
+        else if (Shell.Active.Id == FlowScenes.Result)
+            leave(Shell.Dan.Result is not null && Shell.Arcade.Home ? FlowScenes.DaniSelect
+                : _results.LastStage || Shell.Dan.Result is not null ? FlowScenes.Boot
+                : Shell.Lobby.Session is not null ? FlowScenes.Online : FlowScenes.SongSelect, Shell.Screens.Fade);
+        else if (Shell.Active.Id == FlowScenes.AiStory)
+            leave(FlowScenes.AiTutorial);
+        else if (Shell.Active.Id == FlowScenes.AiTutorial)
+            leave(FlowScenes.SongSelect);
+        else
+            return false;
+        return true;
+    }
 
     private LumenPlayer? _own; // the movie told
     private (object?, object?, string?, string?) _ownTold;

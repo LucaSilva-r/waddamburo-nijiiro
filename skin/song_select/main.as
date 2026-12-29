@@ -80,6 +80,8 @@ _global.JOIN_TIME = 96; // a cabinet's other player joined: this long to the ent
 _global.STEP_WAIT = 30; // the time is up: before each step off a board that is no song
 _global.HOME_MOTION = "result_clear_loop";
 // Course select.
+_global.TURNER_X = 1554; // touch's button for what is behind the last course (or the next page), beside it
+_global.TURNER_Y = 440;
 _global.PUSHES = 10; // past the last course: oni comes, then ura and oni by turns
 _global.DECIDE_REST = 3;
 _global.START_WAIT = 120; // from the chosen course's name at rest to the song
@@ -1242,6 +1244,7 @@ class NijiiroCourses {
     var charts; var page; var chosen; var turning;
     // Online: the other player's cursor as last shown, whether it is on this page, their course; and this player's as told.
     var seen; var here; var theirs; var told;
+    var turnButton;
 
     function NijiiroCourses(root) {
         this.root = root;
@@ -1627,6 +1630,7 @@ class NijiiroCourses {
         for (var s = 0; s < 2; s++) if (this.sheets[s].state != "closed") return this.sheets[s].tap(x, y);
         var side = this.mine();
         if (this.done[side]) return;
+        if (this.turnButton._visible && Math.abs(x - this.turnButton._x) < 63 && Math.abs(y - this.turnButton._y) < 63) return this.sweep(1);
         for (var place = 0; place <= 5; place++) {
             var clip = this.board[["instance_return_board", "instance_option_board"][place]];
             if (place > 1) clip = this.board["instance_board_" + (place - 1)];
@@ -1652,6 +1656,20 @@ class NijiiroCourses {
         Wd.request("sound.play", "ui.ka", this.root.drumOf(side));
         if (paged) this.turnPage(side, way);
         else this.call(side);
+    }
+
+    // The engine draws it (songTool_*); it shows where the buttons at the top right do: on touch.
+    function showTurnButton() {
+        var shown = this.state == "choose" && Wd.get("select.toolbar") > 0 && this.sheets[0].state == "closed" && this.sheets[1].state == "closed"
+            && !this.done[this.mine()] && ((this.charts != undefined && this.charts.length > PAGE) || this.turns());
+        if (this.turnButton == undefined) {
+            if (!shown) return;
+            this.turnButton = this.root.createEmptyMovieClip("songTool_courses.turn", this.root.getNextHighestDepth());
+            this.turnButton._x = TURNER_X;
+            this.turnButton._y = TURNER_Y;
+            this.turnButton._xscale = this.turnButton._yscale = 150; // (drawn for a stage 1280 wide)
+        }
+        this.turnButton._visible = shown;
     }
 
     // Whether there is more behind the last board: oni not shown yet, or a song with oni and ura.
@@ -2396,6 +2414,7 @@ this.onEnterFrame = function() {
         left = right = don = false;
     }
     this.courses.tick(hits);
+    this.courses.showTurnButton();
     this.list.tick(left && !right, right && !left, don);
     this.turnRecords();
     this.showBest();
