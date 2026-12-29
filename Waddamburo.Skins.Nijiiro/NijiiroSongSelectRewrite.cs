@@ -4,7 +4,7 @@ using Waddamburo.Game;
 namespace Waddamburo.Skins.Nijiiro;
 
 /// <summary>
-/// Nijiiro's song select on our own script (skins/nijiiro/song_select/main.as): the installed movies' timelines, driven
+/// Nijiiro's song select on our own script (games/nijiiro/skin/song_select/main.as): the installed movies' timelines, driven
 /// by the engine's song-select providers, as Green's is. The game loads some forty small movies into the main one's
 /// clips; here they are put there for good (<see cref="MovieMerge"/>), so one script reaches them all by name.
 /// </summary>

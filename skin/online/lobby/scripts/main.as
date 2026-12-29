@@ -1,5 +1,5 @@
 // Online play over the entry's screen: a room, the course list, the questions and the prompts. Its first choices and the
-// public rooms are boards of the entry's own (skins/nijiiro/entry/main.as), and this shows nothing meanwhile.
+// public rooms are boards of the entry's own (games/nijiiro/skin/entry/main.as), and this shows nothing meanwhile.
 // The engine supplies the lobby state and handles typing. Rims move the cursor, DON chooses.
 var self = this;
 var INK = 0x1a1a1a, WHITE = 0xffffff, RED = 0xef3d2b, YELLOW = 0xffd21a;

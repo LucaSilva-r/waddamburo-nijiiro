@@ -7,11 +7,11 @@ using Waddamburo.Game;
 namespace Waddamburo.Skins.Nijiiro;
 
 /// <summary>
-/// Nijiiro's art in our own movie packages (skins/nijiiro/online, its shared parts), read from the player's installation:
-/// skins/nijiiro/art.json names the shape of an installed movie each package texture stands for
+/// Nijiiro's art in our own movie packages (games/nijiiro/skin/online, its shared parts), read from the player's installation:
+/// games/nijiiro/skin/art.json names the shape of an installed movie each package texture stands for
 /// (<c>"textures/coin.svg": "result/result_reward#79"</c>, a part of it <c>"...#79@x,y,width,height"</c> in its pixels).
 /// A sliced board with a pattern is an object: <c>{ "frame": "parts/textures/plate.svg", "art": "...", "inset": 6, "slice": 20, "repeat": true }</c>,
-/// our frame (from skins/nijiiro) over the art, which is never stretched: cropped to the board, and on a larger one repeated
+/// our frame (from games/nijiiro/skin) over the art, which is never stretched: cropped to the board, and on a larger one repeated
 /// (the art cut to one period of its pattern) or scaled up evenly; inset and slice in units.
 /// <c>{ "art": "...", "sharp": true }</c> is a small picture shown larger than the game does: <see cref="Sharpen"/> enlarges it.
 /// A texture it does not name, or a shape this release lacks, keeps the package's own drawing.
@@ -26,7 +26,7 @@ public sealed class NijiiroArtwork
     private readonly ConcurrentDictionary<string, Lazy<LumenMovieContent?>> _movies = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, LumenTextureContent?> _cut = new(StringComparer.Ordinal);
 
-    /// <param name="skin">skins/nijiiro.</param>
+    /// <param name="skin">games/nijiiro/skin.</param>
     /// <param name="lumen">The installation's lumen folder.</param>
     public NijiiroArtwork(string skin, string lumen)
     {
