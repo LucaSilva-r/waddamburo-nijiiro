@@ -17,6 +17,21 @@ internal static class NijiiroImportScreen
 {
     private const string VgmstreamName = "vgmstream-wasm.zip";
 
+    /// <summary>The settings once a dump is in: its folder first for the screens, last for songs alone; keys it had no need
+    /// of stay as they were, for the installations there are.</summary>
+    public static ArcadeSettings Filled(ArcadeSettings settings, string into, bool screens, bool songs, string key, string chartKey)
+    {
+        var others = ArcadeSettings.Folders(settings.NijiiroFolder).Where(other => other != into);
+        return settings with
+        {
+            Frontend = screens ? FrontendKind.Nijiiro : settings.Frontend,
+            NijiiroSongs = songs,
+            NijiiroDatatableKey = key.Length > 0 ? key : settings.NijiiroDatatableKey,
+            NijiiroFumenKey = chartKey.Length > 0 ? chartKey : settings.NijiiroFumenKey,
+            NijiiroFolder = ArcadeSettings.JoinFolders(screens ? [into, .. others] : [.. others, into]),
+        };
+    }
+
     public static ArcadeSettings? Run(ImportPlace place)
     {
         var (application, fonts) = SetupScreen.OpenWindow();
@@ -25,8 +40,12 @@ internal static class NijiiroImportScreen
         var phone = place.Into is not null;
         var data = Path.Combine(place.Into ?? "", "Nijiiro");
         ImportSource? dump = null;
-        string? folder = null;
-        var songs = false;
+        var installed = ArcadeSettings.Folders(place.Settings.NijiiroFolder);
+        // A PC's: the library being added, else the installation there is already.
+        var folder = phone ? null : place.Library ?? installed.ElementAtOrDefault(0);
+        var screens = place.Library is null;
+        var songs = place.Library is not null || place.Settings.NijiiroSongs && installed.Count > 0;
+        NijiiroImport.Dump? seen = null; // what the dump chosen is, once looked at
         var key = new OverlayTextField(64, static c => char.IsAsciiHexDigit(c) ? c : null);
         var chartKey = new OverlayTextField(64, static c => char.IsAsciiHexDigit(c) ? c : null);
         key.Set(place.Settings.NijiiroDatatableKey);
@@ -57,6 +76,44 @@ internal static class NijiiroImportScreen
             else
                 SdlApplication.PickFiles("zip", "zip", many: false, files => answered([.. files.Select(static file =>
                     new ImportSource(Path.GetFileName(file), new FileInfo(file).Length, () => File.OpenRead(file)))]));
+        }
+
+        // What was picked is told apart at once: an older release has songs only, and needs no keys.
+        void look(Func<NijiiroImport.Dump?> dumpOf)
+        {
+            seen = null;
+            var (picked, from) = (dump, folder);
+            Task.Run(() =>
+            {
+                NijiiroImport.Dump? found = null;
+                string? problem = null;
+                try
+                {
+                    found = dumpOf();
+                }
+                catch (Exception exception) // whatever an archive's reader throws: the file can't be used
+                {
+                    problem = exception.Message;
+                }
+                answers.Enqueue(() =>
+                {
+                    if (picked != dump || from != folder)
+                        return; // another was chosen since
+                    if (found is null)
+                    {
+                        (dump, folder) = (null, null);
+                        fail(Strings.T("import.failed", problem ?? Strings.T("import.no_data")));
+                        return;
+                    }
+                    seen = found;
+                    if (!found.Screens)
+                    {
+                        if (screens)
+                            fail(Strings.T("import.songs_only"));
+                        (screens, songs) = (false, true);
+                    }
+                });
+            });
         }
 
         void takeVgmstream(ImportSource source)
@@ -91,18 +148,26 @@ internal static class NijiiroImportScreen
 
         string keyText(OverlayTextField field) => typing == field ? $"{field.Shown(typing: true)}"
             : field.Text.Length == 64 ? $"{{{Strings.T("import.set")}}}"
-            : field.Text.Length > 0 ? $"{{{field.Text.Length}/64}}" : $"{{{Strings.T("import.optional")}}}";
+            : field.Text.Length > 0 ? $"{{{field.Text.Length}/64}}" : $"{{{Strings.T(seen?.Encrypted == true ? "import.needed" : "import.optional")}}}";
 
         void start()
         {
             if (phone ? dump is null : folder is null)
                 fail(Strings.T("import.need_dump"));
+            else if (seen is null)
+                fail(Strings.T("import.looking"));
+            else if (!screens && !songs)
+                fail(Strings.T("import.need_part"));
             else if (!Vgmstream.IsInstalled)
                 fail(Strings.T("library.no_vgmstream"));
             else if (key.Text.Length is not (0 or 64))
                 fail(Strings.T("import.need_key", key.Text.Length));
             else if (songs && chartKey.Text.Length is not (0 or 64))
                 fail(Strings.T("import.need_chart_key", chartKey.Text.Length));
+            else if (seen.Encrypted == true && key.Text.Length == 0)
+                fail(Strings.T("import.failed", Strings.T("import.no_key")));
+            else if (seen.Encrypted == true && songs && chartKey.Text.Length == 0)
+                fail(Strings.T("import.failed", Strings.T("import.no_chart_key")));
             else
                 begin();
         }
@@ -111,7 +176,9 @@ internal static class NijiiroImportScreen
         {
             (ended, report, stop) = (null, null, new CancellationTokenSource());
             var token = stop.Token;
-            var work = import = new NijiiroImport(phone ? data : folder!, dump, NijiiroKeys.Parse(key.Text, chartKey.Text), songs,
+            // ponytail: one folder for the dumps without screens, so a second such one replaces the first; one each if players add several.
+            var into = !phone ? folder! : seen!.Screens ? data : data + " (songs)";
+            var work = import = new NijiiroImport(into, dump, NijiiroKeys.Parse(key.Text, chartKey.Text), screens, songs,
                 astc: phone && !application.Supports(TextureBlockFormat.Bc7) && application.Supports(TextureBlockFormat.Astc) && Bc7.ConvertsToAstc);
             menu.Push(progress);
             running = Task.Run(() =>
@@ -131,14 +198,8 @@ internal static class NijiiroImportScreen
                     var minutes = clock.Elapsed.ToString(@"m\:ss", CultureInfo.InvariantCulture);
                     if (problem is null)
                     {
-                        var into = phone ? data : folder!;
-                        filled = place.Settings with
-                        {
-                            Frontend = FrontendKind.Nijiiro, NijiiroSongs = songs,
-                            NijiiroDatatableKey = key.Text, NijiiroFumenKey = chartKey.Text,
-                            NijiiroFolder = ArcadeSettings.JoinFolders([into, .. ArcadeSettings.Folders(place.Settings.NijiiroFolder).Where(other => other != into)]),
-                        };
-                        ended = (Strings.T("import.done", work.Files, minutes), OverlayMenu.Green);
+                        filled = Filled(place.Settings, into, screens, songs, key.Text, chartKey.Text);
+                        ended = (screens || phone ? Strings.T("import.done", work.Files, minutes) : Strings.T("import.added"), OverlayMenu.Green);
                         return;
                     }
                     if (problem is OperationCanceledException)
@@ -151,11 +212,11 @@ internal static class NijiiroImportScreen
                     report = DeviceImport.WriteReport(string.Create(CultureInfo.InvariantCulture, $"""
                         Waddamburo {BuildInfo.Version} Nijiiro import, {started:yyyy-MM-dd HH:mm:ss zzz}, {minutes} min
                         Device: {Boot.DeviceName}, {System.Runtime.InteropServices.RuntimeInformation.OSDescription}
-                        Source: {dump?.Name ?? "a folder"} ({dump?.Size:N0} bytes); songs {songs}; keys given: data {key.Text.Length == 64}, charts {chartKey.Text.Length == 64}
+                        Source: {dump?.Name ?? "a folder"} ({dump?.Size:N0} bytes); screens {screens}, songs {songs}; keys given: data {key.Text.Length == 64}, charts {chartKey.Text.Length == 64}
                         Files in place: {work.Files:N0}
 
                         {problem}
-                        """), started, data);
+                        """), started, into);
                 });
             });
         }
@@ -188,17 +249,23 @@ internal static class NijiiroImportScreen
                 : [.. (import?.Progress() ?? []).Select(static line => (line, OverlayMenu.White))],
             Footer: () => ended is null ? [(OverlayMenu.upper(Strings.T("import.keep_open")), OverlayMenu.Cyan)] : []);
 
+        if (folder is not null)
+            look(() => NijiiroImport.Look(folder));
         menu.Open(new OverlayPage(() => Strings.T("service.import_nijiiro"), () =>
         [
             new OverlayRow(Strings.T("import.dump"), 300, () => $"{{{(phone ? dump?.Name : Path.GetFileName(folder)) ?? Strings.T("import.choose")}}}", 640,
-                Enter: () => { if (phone) pickArchive(source => dump = source); else application.PickFolder(folder); },
+                Enter: () => { if (phone) pickArchive(source => { dump = source; look(() => NijiiroImport.Look(source)); }); else application.PickFolder(folder); },
                 Hint: Strings.T(phone ? "import.dump.hint" : "import.dump.hint_pc")),
             // The keys near the top: a phone's keyboard covers the lower two thirds.
-            new OverlayRow(Strings.T("import.key"), 300, () => keyText(key), 640, Enter: () => enter(key), Hint: Strings.T("import.key.hint")),
-            .. songs ? [new OverlayRow(Strings.T("import.chart_key"), 300, () => keyText(chartKey), 640, Enter: () => enter(chartKey), Hint: Strings.T("import.chart_key.hint"))]
+            .. seen?.Encrypted != false ? [new OverlayRow(Strings.T("import.key"), 300, () => keyText(key), 640, Enter: () => enter(key), Hint: Strings.T("import.key.hint"))]
+                : Array.Empty<OverlayRow>(),
+            .. songs && seen?.Encrypted != false ? [new OverlayRow(Strings.T("import.chart_key"), 300, () => keyText(chartKey), 640, Enter: () => enter(chartKey), Hint: Strings.T("import.chart_key.hint"))]
                 : Array.Empty<OverlayRow>(),
             new OverlayRow(Strings.T("import.vgmstream"), 300, () => $"{{{Strings.T(Vgmstream.IsInstalled ? "import.found" : "import.choose")}}}", 640,
                 Enter: () => pickArchive(takeVgmstream), Hint: Strings.T("import.vgmstream.hint")),
+            // An older release has none that can run: its songs are all there is to take.
+            .. seen?.Screens != false ? [new OverlayRow(Strings.T("import.screens"), 300, () => $"{{{Strings.T(screens ? "menu.yes" : "menu.no")}}}", 640,
+                Enter: () => screens = !screens, Hint: Strings.T("import.screens.hint"))] : Array.Empty<OverlayRow>(),
             new OverlayRow(Strings.T("import.songs"), 300, () => $"{{{Strings.T(songs ? "menu.yes" : "menu.no")}}}", 640,
                 Enter: () => songs = !songs, Hint: Strings.T("import.songs.hint")),
             new OverlayRow(Strings.T("import.start"), 300, Gap: true, Enter: start, Colour: static () => OverlayMenu.Green),
@@ -211,7 +278,10 @@ internal static class NijiiroImportScreen
             while (answers.TryDequeue(out var answer))
                 answer();
             while (SdlApplication.TryTakePickedFolder(out var picked))
+            {
                 folder = picked;
+                look(() => NijiiroImport.Look(picked));
+            }
             var presses = new SdlKeyboardSnapshot(keys.Presses.Select(static press => press.Key));
             if (typing is { } field)
             {

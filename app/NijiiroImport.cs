@@ -20,16 +20,17 @@ internal sealed class NijiiroImportException(string message, Exception? inner = 
 /// <param name="folder">Where the data goes (a phone) or is (a PC): the folder that holds <c>Data/x64</c>, or that one itself.</param>
 /// <param name="dump">The archive to take it from; null: it is in <paramref name="folder"/> already.</param>
 /// <param name="keys">The player's keys.</param>
-/// <param name="songs">The game's songs and their stages too.</param>
+/// <param name="screens">What the frontend needs.</param>
+/// <param name="songs">The game's songs (with the screens, their stages too).</param>
 /// <param name="astc">Turn the pictures into ASTC.</param>
-internal sealed class NijiiroImport(string folder, ImportSource? dump, NijiiroKeys keys, bool songs, bool astc)
+internal sealed class NijiiroImport(string folder, ImportSource? dump, NijiiroKeys keys, bool screens, bool songs, bool astc)
 {
     private static readonly string[] Folders = ["animation", "datatable", "font", "fumen", "lumen", "model", "script", "sound", "textures"];
 
     /// <summary>What the frontend can't do without, songs aside.</summary>
     private static readonly string[] Required =
     [
-        "animation", "font", "model", "lumen/000_default", "lumen/enso", "script/attract/title.tlb", "script/song_select",
+        "animation", "font", "model", "lumen/000_default", "lumen/enso", Title, "script/song_select",
         "datatable/musicinfo.bin", "datatable/wordlist.bin", "datatable/enso_post.bin",
         .. new[]
         {
@@ -37,6 +38,9 @@ internal sealed class NijiiroImport(string folder, ImportSource? dump, NijiiroKe
             "se_senkyoku_v12a", "voice_common_v12a", "voice_enso_v12a", "voice_entry_v12a", "voice_result_v12a", "voice_senkuoku_v12a",
         }.Select(static bank => $"sound/{bank}.nus3bank"),
     ];
+
+    /// <summary>What a library of songs can't do without.</summary>
+    private static readonly string[] RequiredSongs = ["datatable", "fumen", "sound/song_*.nus3bank"];
 
     private DumpImport? _reading;
     private readonly ImportProgress _progress = new();
@@ -77,7 +81,7 @@ internal sealed class NijiiroImport(string folder, ImportSource? dump, NijiiroKe
     /// always, the songs' (their charts, music and stages) with <paramref name="songs"/>. The Chinese and Korean fonts, the demo
     /// films, the cabinet's shaders and tests stay out.
     /// </summary>
-    public static string? Match(string entry, bool songs)
+    public static string? Match(string entry, bool screens, bool songs)
     {
         var parts = entry.Replace('\\', '/').Split('/', StringSplitOptions.RemoveEmptyEntries);
         if (parts.Contains("..")) // never outside the folder
@@ -87,10 +91,13 @@ internal sealed class NijiiroImport(string folder, ImportSource? dump, NijiiroKe
             return null;
         parts[root] = parts[root].ToLowerInvariant();
         var (kind, name) = (parts[root], parts[root + 1]);
+        var song = kind == "sound" && name.StartsWith("song_", StringComparison.OrdinalIgnoreCase);
         var taken = kind switch
         {
+            "datatable" => true,
+            _ when !screens && kind != "fumen" && !song => false,
             "fumen" => songs,
-            "sound" => name.EndsWith(".nus3bank", StringComparison.OrdinalIgnoreCase) && (songs || !name.StartsWith("song_", StringComparison.OrdinalIgnoreCase)),
+            "sound" => name.EndsWith(".nus3bank", StringComparison.OrdinalIgnoreCase) && (songs || !song),
             "lumen" => name != "test" && (songs || name.StartsWith("000_", StringComparison.Ordinal) || !char.IsAsciiDigit(name[0])),
             "font" => name.StartsWith("jp_", StringComparison.OrdinalIgnoreCase) || name.StartsWith("en_", StringComparison.OrdinalIgnoreCase),
             _ => true,
@@ -99,8 +106,32 @@ internal sealed class NijiiroImport(string folder, ImportSource? dump, NijiiroKe
     }
 
     /// <summary>What of the data is not in <paramref name="root"/> (its <c>Data/x64</c>).</summary>
-    public static List<string> Missing(string root, bool songs) =>
-        [.. (songs ? Required.Append("fumen").Append("sound/song_*.nus3bank") : Required).Where(path => !there(root, path))];
+    public static List<string> Missing(string root, bool screens, bool songs) =>
+        [.. (screens ? Required : []).Concat(songs ? RequiredSongs : []).Where(path => !there(root, path))];
+
+    /// <summary>What a dump turned out to be: whether it has the screens the frontend runs (older releases don't), and
+    /// whether its files are encrypted (null: only known once it is unpacked).</summary>
+    public sealed record Dump(bool Screens, bool? Encrypted);
+
+    /// <summary>Looks at a dump before anything is done with it; null: no Nijiiro in it.</summary>
+    public static Dump? Look(string folder)
+    {
+        var plain = new NijiiroCatalogProvider(folder);
+        return plain.Exists ? new Dump(there(plain.Root, Title), !(plain.Problem is null && (!there(plain.Root, "fumen") || plain.OpensCharts()))) : null;
+    }
+
+    /// <inheritdoc cref="Look(string)"/>
+    public static Dump? Look(ImportSource source)
+    {
+        using var stream = source.Open();
+        var listed = DumpImport.List(stream);
+        if (listed.Count == 0)
+            return new Dump(true, null); // an update package lists nothing: the import finds out
+        var files = listed.Select(static file => Match(file.Name, screens: true, songs: true)).OfType<string>().ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return files.Count == 0 ? null : new Dump(files.Contains("Data/x64/" + Title), null);
+    }
+
+    private const string Title = "script/attract/title.tlb";
 
     /// <summary>
     /// A release from before the screens the frontend runs (0.4, 0.8), told by its files: their scripts are Lua source in
@@ -108,8 +139,8 @@ internal sealed class NijiiroImport(string folder, ImportSource? dump, NijiiroKe
     /// </summary>
     public static bool IsOldRelease(IEnumerable<string> entries)
     {
-        var places = entries.Select(static entry => Match(entry, songs: false)).OfType<string>().ToHashSet(StringComparer.OrdinalIgnoreCase);
-        return places.Contains("Data/x64/datatable/musicinfo.bin") && !places.Contains("Data/x64/script/attract/title.tlb");
+        var places = entries.Select(static entry => Match(entry, screens: true, songs: false)).OfType<string>().ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return places.Contains("Data/x64/datatable/musicinfo.bin") && !places.Contains("Data/x64/" + Title);
     }
 
     private static bool there(string root, string path)
@@ -181,7 +212,7 @@ internal sealed class NijiiroImport(string folder, ImportSource? dump, NijiiroKe
         if (songs && !new NijiiroCatalogProvider(root, keys: keys).OpensCharts())
             throw new NijiiroImportException(Strings.T(keys.Fumen is null ? "import.no_chart_key" : "import.wrong_chart_key"));
         if (dump is not null)
-            ImportMark.Finish(folder, songs);
+            ImportMark.Finish(folder, screens, songs);
     }
 
     // Out of the archive, into the app's folder.
@@ -194,12 +225,12 @@ internal sealed class NijiiroImport(string folder, ImportSource? dump, NijiiroKe
         {
             using var listing = source.Open();
             var files = DumpImport.List(listing);
-            if (IsOldRelease(files.Select(static file => file.Name)))
+            if (screens && IsOldRelease(files.Select(static file => file.Name)))
                 throw new NijiiroImportException(Strings.T("import.old_release"));
-            if (files.Count > 0 && !files.Any(file => Match(file.Name, songs) is not null))
+            if (files.Count > 0 && !files.Any(file => Match(file.Name, screens, songs) is not null))
                 throw new NijiiroImportException(Strings.T("import.no_data"));
             foreach (var (name, size) in files)
-                if (Match(name, songs) is { } place && Path.Combine(folder, place) is var path && (isBank(path) || astc && isPicture(path)))
+                if (Match(name, screens, songs) is { } place && Path.Combine(folder, place) is var path && (isBank(path) || astc && isPicture(path)))
                     _progress.Expect(path, cost(path, size));
         }
         catch (Exception exception) when (unreadable(exception))
@@ -215,13 +246,13 @@ internal sealed class NijiiroImport(string folder, ImportSource? dump, NijiiroKe
         if (!File.Exists(mark))
         {
             // What the 2026 releases take: 2 GB, and 3 more with the songs (their originals pass through a few at a time).
-            var (needed, free) = (songs ? 5500L : 2300L, new DriveInfo(Path.GetFullPath(folder)).AvailableFreeSpace / 1048576);
+            var (needed, free) = ((screens ? 2300L : 0) + (songs ? 3200L : 0), new DriveInfo(Path.GetFullPath(folder)).AvailableFreeSpace / 1048576);
             if (free < needed)
                 throw new NijiiroImportException(Strings.T("import.space", needed, free));
         }
         File.WriteAllText(mark, from);
         var root = Path.Combine(folder, "Data", "x64");
-        var import = _reading = new DumpImport(folder, entry => Match(entry, songs))
+        var import = _reading = new DumpImport(folder, entry => Match(entry, screens, songs))
         {
             Kept = (path, size) =>
             {
@@ -263,11 +294,14 @@ internal sealed class NijiiroImport(string folder, ImportSource? dump, NijiiroKe
         var root = new NijiiroCatalogProvider(folder).Root;
         if (!Directory.Exists(Path.Combine(root, "lumen")) && !Directory.Exists(Path.Combine(root, "sound")))
             throw new NijiiroImportException(Strings.T("import.no_data"));
-        if (there(root, "datatable/musicinfo.bin") && !there(root, "script/attract/title.tlb"))
+        if (screens && there(root, "datatable/musicinfo.bin") && !there(root, Title))
             throw new NijiiroImportException(Strings.T("import.old_release"));
         requireWhole(root);
         var banks = Directory.EnumerateFiles(Path.Combine(root, "sound"), "*.nus3bank")
-            .Where(path => Match("x64/sound/" + Path.GetFileName(path), songs) is not null).ToArray();
+            .Where(path => Match("x64/sound/" + Path.GetFileName(path), screens, songs) is not null).ToArray();
+        // Songs alone, as a library: each is decoded when it is first played. One now, to know that they can be.
+        if (!screens)
+            banks = banks[..1];
         foreach (var bank in banks)
             _progress.Expect(bank, cost(bank, new FileInfo(bank).Length));
         foreach (var bank in banks)
@@ -277,7 +311,7 @@ internal sealed class NijiiroImport(string folder, ImportSource? dump, NijiiroKe
 
     private void requireWhole(string root)
     {
-        if (Missing(root, songs) is { Count: > 0 } missing)
+        if (Missing(root, screens, songs) is { Count: > 0 } missing)
         {
             var named = string.Join(", ", missing.Take(3));
             throw new NijiiroImportException(Strings.T("import.incomplete", missing.Count > 3 ? Strings.T("import.more", named, missing.Count - 3) : named));
