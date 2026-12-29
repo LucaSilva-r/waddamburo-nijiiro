@@ -31,8 +31,8 @@ public sealed class NijiiroImportTests
 
     /// <summary>
     /// With the player's own dump (WADDAMBURO_NIJIIRO_DUMP: a zip, or an unpacked folder as on a PC), its keys
-    /// (WADDAMBURO_NIJIIRO_KEY) and vgmstream (WADDAMBURO_VGMSTREAM): everything is taken and converted, and a second run
-    /// finds it done.
+    /// (WADDAMBURO_NIJIIRO_KEY; with WADDAMBURO_NIJIIRO_CHART_KEY its songs too) and vgmstream (WADDAMBURO_VGMSTREAM):
+    /// everything is taken and converted, and a second run finds it done.
     /// </summary>
     [Fact]
     public void AWholeDumpIsTakenAndConverted()
@@ -50,17 +50,20 @@ public sealed class NijiiroImportTests
             Directory.CreateDirectory(Path.Combine(folder, "game"));
             (Vgmstream.CacheDirectory, Vgmstream.GameFolder) = (Path.Combine(folder, "cache"), Path.Combine(folder, "game"));
             File.Copy(vgmstream, Path.Combine(Vgmstream.GameFolder, "vgmstream-wasm.zip"));
-            var keys = NijiiroKeys.Parse(Environment.GetEnvironmentVariable("WADDAMBURO_NIJIIRO_KEY"), null);
+            var keys = NijiiroKeys.Parse(Environment.GetEnvironmentVariable("WADDAMBURO_NIJIIRO_KEY"), Environment.GetEnvironmentVariable("WADDAMBURO_NIJIIRO_CHART_KEY"));
+            var songs = keys.Fumen is not null;
             var archive = File.Exists(dump);
             var into = archive ? Path.Combine(folder, "Nijiiro") : dump;
             ImportSource? source = archive ? new(Path.GetFileName(dump), new FileInfo(dump).Length, () => File.OpenRead(dump)) : null;
             foreach (var time in (string[])["first", "again"])
             {
                 var clock = System.Diagnostics.Stopwatch.StartNew();
-                var import = new NijiiroImport(into, source, keys, songs: false, astc: archive);
+                var import = new NijiiroImport(into, source, keys, songs, astc: archive);
                 import.Run(CancellationToken.None);
                 Console.WriteLine($"{time}: {import.Files} files, {clock.Elapsed.TotalSeconds:F1} s");
             }
+            if (songs) // without the charts' key: refused
+                Assert.Throws<NijiiroImportException>(() => new NijiiroImport(into, source, keys with { Fumen = null }, songs, astc: archive).Run(CancellationToken.None));
             if (!archive)
                 return;
             var root = Path.Combine(into, "Data", "x64");

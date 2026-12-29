@@ -172,20 +172,21 @@ internal static class NijiiroImportScreen
             Body: () => ended is { } end
                 ? [end, .. report is null ? [] : new[] { ("", OverlayMenu.White), (Strings.T("first_setup.import_report", report), OverlayMenu.White) }]
                 : [(import?.Progress ?? "", OverlayMenu.White)],
-            Footer: () => ended is null ? [(OverlayMenu.upper(Strings.T("first_setup.import_keep_open")), OverlayMenu.Cyan)] : []);
+            Footer: () => ended is null ? [(OverlayMenu.upper(Strings.T("import.keep_open")), OverlayMenu.Cyan)] : []);
 
         menu.Open(new OverlayPage(() => Strings.T("service.import_nijiiro"), () =>
         [
             new OverlayRow(Strings.T("import.dump"), 300, () => $"{{{(phone ? dump?.Name : Path.GetFileName(folder)) ?? Strings.T("import.choose")}}}", 640,
                 Enter: () => { if (phone) pickArchive(source => dump = source); else application.PickFolder(folder); },
                 Hint: Strings.T(phone ? "import.dump.hint" : "import.dump.hint_pc")),
-            new OverlayRow(Strings.T("import.vgmstream"), 300, () => $"{{{Strings.T(Vgmstream.IsInstalled ? "import.found" : "import.choose")}}}", 640,
-                Enter: () => pickArchive(takeVgmstream), Hint: Strings.T("import.vgmstream.hint")),
+            // The keys near the top: a phone's keyboard covers the lower two thirds.
             new OverlayRow(Strings.T("import.key"), 300, () => keyText(key), 640, Enter: () => enter(key), Hint: Strings.T("import.key.hint")),
-            new OverlayRow(Strings.T("import.songs"), 300, () => $"{{{Strings.T(songs ? "menu.yes" : "menu.no")}}}", 640,
-                Enter: () => songs = !songs, Hint: Strings.T("import.songs.hint")),
             .. songs ? [new OverlayRow(Strings.T("import.chart_key"), 300, () => keyText(chartKey), 640, Enter: () => enter(chartKey), Hint: Strings.T("import.chart_key.hint"))]
                 : Array.Empty<OverlayRow>(),
+            new OverlayRow(Strings.T("import.vgmstream"), 300, () => $"{{{Strings.T(Vgmstream.IsInstalled ? "import.found" : "import.choose")}}}", 640,
+                Enter: () => pickArchive(takeVgmstream), Hint: Strings.T("import.vgmstream.hint")),
+            new OverlayRow(Strings.T("import.songs"), 300, () => $"{{{Strings.T(songs ? "menu.yes" : "menu.no")}}}", 640,
+                Enter: () => songs = !songs, Hint: Strings.T("import.songs.hint")),
             new OverlayRow(Strings.T("import.start"), 300, Gap: true, Enter: start, Colour: static () => OverlayMenu.Green),
             new OverlayRow(Strings.T("first_setup.import_back"), 300, Enter: application.RequestQuit),
         ], Back: application.RequestQuit), home: true);

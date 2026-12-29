@@ -145,7 +145,7 @@ internal sealed class NijiiroImport(string folder, ImportSource? dump, NijiiroKe
         token.ThrowIfCancellationRequested();
         requireWhole(root);
         if (songs && !new NijiiroCatalogProvider(root, keys: keys).OpensCharts())
-            throw new NijiiroImportException(Strings.T("import.wrong_chart_key"));
+            throw new NijiiroImportException(Strings.T(keys.Fumen is null ? "import.no_chart_key" : "import.wrong_chart_key"));
     }
 
     // Out of the archive, into the app's folder.
@@ -226,14 +226,15 @@ internal sealed class NijiiroImport(string folder, ImportSource? dump, NijiiroKe
 
     private void requireKey(string root)
     {
+        var wrong = Strings.T(keys.Datatable is null ? "import.no_key" : "import.wrong_key");
         try
         {
             _ = new NijiiroCatalogProvider(root, keys: keys).NewestSong is > 0 ? true
-                : throw new NijiiroImportException(Strings.T("import.wrong_key"));
+                : throw new NijiiroImportException(wrong);
         }
         catch (Exception exception) when (exception is IOException or InvalidDataException)
         {
-            throw new NijiiroImportException(Strings.T("import.wrong_key"), exception);
+            throw new NijiiroImportException(wrong, exception);
         }
     }
 
