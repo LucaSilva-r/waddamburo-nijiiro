@@ -26,9 +26,6 @@ internal sealed class NijiiroImport(string folder, ImportSource? dump, NijiiroKe
 {
     private static readonly string[] Folders = ["animation", "datatable", "font", "fumen", "lumen", "model", "script", "sound", "textures"];
 
-    /// <summary>Names the archive the folder is being filled from: another one starts over.</summary>
-    private const string SourceName = "import-source.txt";
-
     /// <summary>What the frontend can't do without, songs aside.</summary>
     private static readonly string[] Required =
     [
@@ -183,12 +180,14 @@ internal sealed class NijiiroImport(string folder, ImportSource? dump, NijiiroKe
         requireWhole(root);
         if (songs && !new NijiiroCatalogProvider(root, keys: keys).OpensCharts())
             throw new NijiiroImportException(Strings.T(keys.Fumen is null ? "import.no_chart_key" : "import.wrong_chart_key"));
+        if (dump is not null)
+            ImportMark.Finish(folder, songs);
     }
 
     // Out of the archive, into the app's folder.
     private string read(ImportSource source, BlockingCollection<string> landed, CancellationToken token)
     {
-        var mark = Path.Combine(folder, SourceName);
+        var mark = ImportMark.Source(folder);
         var from = string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{source.Name}|{source.Size}");
         // Before anything is written, or an earlier import given up for this one.
         try

@@ -44,6 +44,9 @@ internal sealed class NijiiroModule : FrontendModule
     {
         if (NijiiroInstallation.DataFolder(arcade) is not { } data || !File.Exists(Path.Combine(data, "script", "attract", "title.tlb")))
             return Strings.T("service.nijiiro_setup");
+        // A phone's import that was cancelled or cut (an import's folder holds Data/x64).
+        if (!Sync.ImportMark.Finished(Path.GetFullPath(Path.Combine(data, "..", "..")), songs: false))
+            return Strings.T("service.nijiiro_unfinished");
         // Every sound of its screens goes through vgmstream once; an import on a phone has done that already.
         if (Vgmstream.Converted(Path.Combine(data, "sound", "se_common_v12a.nus3bank"), 1) is null && !Vgmstream.IsInstalled)
             return Strings.T("library.no_vgmstream");

@@ -1,6 +1,7 @@
 using Waddamburo.App.Frontends;
 using Waddamburo.App.Sync;
 using Waddamburo.Formats.Nut;
+using Waddamburo.Game.Flow;
 using Waddamburo.Platform.Sdl.Media;
 using Waddamburo.Providers.Stock;
 
@@ -42,6 +43,35 @@ public sealed class NijiiroImportTests
                 archive.CreateEntry("Nijiiro/" + entry);
         zip.Position = 0;
         Assert.Equal(old, NijiiroImport.IsOldRelease(Cli.DumpImport.List(zip).Select(static file => file.Name)));
+    }
+
+    /// <summary>A cancelled or cut import is never played from; adding songs and giving up leaves the screens, without songs.</summary>
+    [Fact]
+    public void OnlyAFinishedImportIsPlayed()
+    {
+        var folder = Directory.CreateTempSubdirectory("nijiiro-mark").FullName;
+        try
+        {
+            Assert.True(ImportMark.Finished(folder, songs: true)); // a dump used where it is
+            File.WriteAllText(ImportMark.Source(folder), "dump.7z|1");
+            Assert.False(ImportMark.Finished(folder, songs: false));
+            var data = Path.Combine(folder, "Data", "x64");
+            Directory.CreateDirectory(Path.Combine(data, "lumen"));
+            Directory.CreateDirectory(Path.Combine(data, "script", "attract"));
+            File.WriteAllText(Path.Combine(data, "script", "attract", "title.tlb"), "x");
+            var arcade = new ArcadeSettings { NijiiroFolder = folder };
+            Assert.Equal(Strings.T("service.nijiiro_unfinished"), new NijiiroModule().Problem(arcade, full: false));
+            ImportMark.Finish(folder, songs: false);
+            Assert.NotEqual(Strings.T("service.nijiiro_unfinished"), new NijiiroModule().Problem(arcade, full: false));
+            Assert.Equal((true, false), (ImportMark.Finished(folder, songs: false), ImportMark.Finished(folder, songs: true)));
+            ImportMark.Finish(folder, songs: true);
+            ImportMark.Finish(folder, songs: false);
+            Assert.True(ImportMark.Finished(folder, songs: true));
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
     }
 
     /// <summary>The estimate follows the pace, a running file's share included; what an earlier import left done doesn't count.</summary>
@@ -95,6 +125,7 @@ public sealed class NijiiroImportTests
                 import.Run(CancellationToken.None);
                 Console.WriteLine($"{time}: {import.Files} files, {clock.Elapsed.TotalSeconds:F1} s");
             }
+            Assert.True(ImportMark.Finished(into, songs));
             if (songs) // without the charts' key: refused
                 Assert.Throws<NijiiroImportException>(() => new NijiiroImport(into, source, keys with { Fumen = null }, songs, astc: archive).Run(CancellationToken.None));
             if (!archive)
