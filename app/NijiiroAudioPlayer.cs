@@ -79,7 +79,7 @@ internal sealed class NijiiroAudioPlayer : INijiiroSoundSink, IDisposable
                 foreach (var tone in readBank(path)?.PlayableTones ?? [])
                     // Don-chan's looping lines (the genres' and modes') are many: on disk only, quick to read from there.
                     if (!_disposed && tone.Loop && bank.StartsWith("voice_", StringComparison.OrdinalIgnoreCase))
-                        VgmstreamCli.TryDecode(path, tone.Subsong);
+                        Vgmstream.TryDecode(path, tone.Subsong);
                     else if (!_disposed && !tone.Loop && tone.TotalSamples < 6L * tone.SampleRate)
                         try
                         {
