@@ -35,10 +35,9 @@
         set("song_ruby", "");
         hide("description");
         hide("washhands");
-        hide("tips_title_mc");
+        set("tips_title", Nijiiro.word("hint"));
         hide("enso_skip_on");
         if (_root.tips_mc != undefined) {
-            _root.tips_mc.tips_text._textStyle = "loading-tip";
             _root.tips_mc.tips_text.text = tip();
         }
     });
