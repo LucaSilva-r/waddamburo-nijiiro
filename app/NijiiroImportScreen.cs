@@ -88,6 +88,14 @@ internal static class NijiiroImportScreen
                     new ImportSource(Path.GetFileName(file), new FileInfo(file).Length, () => File.OpenRead(file)))]));
         }
 
+        void pickFolder()
+        {
+            if (PlatformInfo.IsSwitch) // no system folder picker: the SD card's folders on the menu
+                SetupScreen.BrowseFolders(menu, "/", picked => { folder = picked; look(() => NijiiroImport.Look(picked)); });
+            else
+                application.PickFolder(folder);
+        }
+
         // What was picked is told apart at once: an older release has songs only, and needs no keys.
         void look(Func<NijiiroImport.Dump?> dumpOf)
         {
@@ -131,8 +139,19 @@ internal static class NijiiroImportScreen
         void enter(OverlayTextField field, string name) => menu.Push(new OverlayPage(() => name,
             () =>
             [
-                new OverlayRow(Strings.T("import.paste"), Enter: () => paste(field)),
-                new OverlayRow(Strings.T("import.type"), Enter: () => { menu.Pop(); type(field, name); }),
+                // The Switch has nothing to paste from; its keyboard edits the whole key over this page.
+                .. SdlApplication.HasSystemKeyboard ? Array.Empty<OverlayRow>() : [new OverlayRow(Strings.T("import.paste"), Enter: () => paste(field))],
+                new OverlayRow(Strings.T("import.type"), Enter: () =>
+                {
+                    if (SdlApplication.HasSystemKeyboard)
+                    {
+                        if (application.EditWithSystemKeyboard(field.Text, name, 64) is { } edited)
+                            field.Set(edited);
+                        return;
+                    }
+                    menu.Pop();
+                    type(field, name);
+                }),
                 new OverlayRow(Strings.T("first_setup.import_back"), Enter: menu.Pop),
             ], Centred: true, Legend: false, Body: () => field.Text.Length == 0 ? [(Strings.T("import.no_key_yet"), OverlayMenu.White)]
                 : field.Text.Length == 64 ? [.. KeyLines(field.Text).Select(static line => (line, OverlayMenu.Green))]
@@ -295,7 +314,7 @@ internal static class NijiiroImportScreen
         menu.Open(new OverlayPage(() => Strings.T("service.import_nijiiro"), () =>
         [
             new OverlayRow(Strings.T("import.dump"), 300, () => $"{{{(phone ? dump?.Name : Path.GetFileName(folder)) ?? Strings.T("import.choose")}}}", 640,
-                Enter: () => { if (phone) pickArchive(source => { dump = source; look(() => NijiiroImport.Look(source)); }); else application.PickFolder(folder); },
+                Enter: () => { if (phone) pickArchive(source => { dump = source; look(() => NijiiroImport.Look(source)); }); else pickFolder(); },
                 Hint: Strings.T(phone ? "import.dump.hint" : "import.dump.hint_pc")),
             // The keys near the top: a phone's keyboard covers the lower two thirds.
             .. seen?.Encrypted != false ? [new OverlayRow(Strings.T("import.key"), 300, () => keyText(key), 640, Enter: () => enter(key, Strings.T("import.key")), Hint: Strings.T("import.key.hint"))]
