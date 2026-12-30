@@ -916,7 +916,7 @@ public sealed partial class NijiiroLuaScreen : INijiiroScreen
         {
             _written.Add(text);
             // The counter's own movie goes whole, its pill too; on another movie the words alone.
-            if (text == "attract_numberofsong" && _players?.StageHidden == true && player.Name.Contains("number_of_songs", StringComparison.Ordinal))
+            if (text == "attract_numberofsong" && _players?.StageHidden == true && player.Name?.Contains("number_of_songs", StringComparison.Ordinal) == true)
                 player.Hidden = true;
             if ((playerText(text) ?? NijiiroEnsoResult.TitleOf(text)) is { } own) text = own;
             else if (_catalog.Wordlist.TryGetValue(text, out var localized)) text = localized;
