@@ -8,11 +8,13 @@
         _root.main_2p._visible = lower;
         bubble = lower ? _root.main_2p : _root.main_1p;
     });
-    Wd.on("play.combo", function(combo) {
+    function call(combo) {
         var course = Wd.get("play.course"), early = course != "oni" && course != "ura";
         if (!(combo > 0) || combo > 5000 || !(combo == 50 || combo % 100 == 0 || early && (combo == 10 || combo == 30))) return;
         bubble.combo_num.gotoAndStop("combo" + combo);
         bubble.combo_num.text_mc.text_combo.text = Nijiiro.word("combo_fukidasi");
         bubble.gotoAndPlay("start");
-    });
+    }
+    Wd.on("play.combo", call);
+    Wd.on("combo.milestone", call); // also the layout editor's, to see where it is
 })();

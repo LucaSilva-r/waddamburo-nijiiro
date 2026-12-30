@@ -1,6 +1,7 @@
 using Waddamburo.Catalog;
 using Waddamburo.Formats.Lmb;
 using Waddamburo.Game;
+using Waddamburo.Game.Flow;
 using Waddamburo.Game.Gameplay;
 using Waddamburo.Lumen.Rendering;
 using Waddamburo.Lumen.Runtime;
@@ -250,6 +251,10 @@ internal sealed class NijiiroLaneMovies : ILaneMovies
     private readonly LumenPlayer? _balloon;
     private NijiiroRollEffect? _rollEffect;
     private readonly LumenPlayer? _namePlate;
+    private readonly LumenPlayer? _target, _judgement, _drum, _gauge;
+    private readonly List<LumenPlayer> _noteTemplates = [];
+    private GameplayVisual _hidden, _word;
+    private int faceCombo => _hidden.HasFlag(GameplayVisual.NoteMotion) ? 0 : _comboNow;
     private readonly NijiiroGameplaySkin.NijiiroFlights? _flights;
     private int _comboNow;
     private double _beat;
@@ -274,7 +279,9 @@ internal sealed class NijiiroLaneMovies : ILaneMovies
                 note.TryGotoLabel("onp_base/onp0/moji", NoteLanguage, play: false);
                 note.Advance(LumenInputSnapshot.Empty);
                 note.TryGotoLabel("onp_base/onp0/moji/language", text, play: false);
+                _noteTemplates.Add(note);
             }
+        (_target, _judgement, _drum, _gauge) = (movie("lane_hit"), movie("lane_hit_effect"), movie("taiko"), movie(gaugeRole));
         if (movie("lane_syousetsu") is { } bar)
         {
             bar.SetInstanceHidden("onp_base", true);
@@ -298,6 +305,28 @@ internal sealed class NijiiroLaneMovies : ILaneMovies
 
     public void Event(string name, ReadOnlySpan<LumenHostValue> arguments)
     {
+        if (name != "note.shown" || _judgement is null) return;
+        // The player may hide each judgement's word.
+        _word = arguments[0].AsString() switch { "good" => GameplayVisual.Great, "ok" => GameplayVisual.Good, _ => GameplayVisual.Miss };
+        _judgement.Hidden = (_hidden & _word) != 0;
+    }
+
+    private const string NoteWords = "onp_base/onp0/moji";
+    private static readonly string[] DrumLights = ["left_don", "right_don", "left_katsu", "right_katsu"];
+    private static readonly string[] GaugeFires = [.. new[] { "easy", "normal", "hard" }.SelectMany(static line => new[] { $"main_{line}_1p/fire", $"main_{line}_2p/fire" })];
+
+    /// <summary>The player's hidden effects that share a movie with something that stays.</summary>
+    public void SetHiddenVisuals(GameplayVisual hidden)
+    {
+        if (_hidden == hidden) return;
+        _hidden = hidden;
+        _target?.SetInstanceHidden("hit_effect", hidden.HasFlag(GameplayVisual.HitRings));
+        _target?.SetInstanceHidden("effect", hidden.HasFlag(GameplayVisual.Flashes));
+        _target?.SetInstanceHidden("gogo", hidden.HasFlag(GameplayVisual.GoGo));
+        _judgement?.Hidden = (hidden & _word) != 0;
+        foreach (var light in DrumLights) _drum?.SetInstanceHidden(light, hidden.HasFlag(GameplayVisual.DrumLights));
+        foreach (var fire in GaugeFires) _gauge?.SetInstanceHidden(fire, hidden.HasFlag(GameplayVisual.GaugeFire));
+        foreach (var note in _noteTemplates) note.SetInstanceHidden(NoteWords, hidden.HasFlag(GameplayVisual.NoteText));
     }
 
     internal static string TitleLabel(int plate) => s_titlePlates.ElementAtOrDefault(plate) ?? s_titlePlates[0];
@@ -395,14 +424,15 @@ internal sealed class NijiiroLaneMovies : ILaneMovies
     {
         _beat = beat;
         foreach (var note in notes)
-            face(note, _comboNow, beat);
+            face(note, faceCombo, beat);
         _rollEffect?.Tick();
     }
 
     public void LongNoteFace(LumenPlayer note)
     {
         if (_rolls.TryGetValue(note, out var roll)) roll.Cool(); // once a tick
-        face(note, _comboNow, _beat);
+        note.SetInstanceHidden(NoteWords, _hidden.HasFlag(GameplayVisual.NoteText));
+        face(note, faceCombo, _beat);
     }
 
     // Long notes are put on their face frame by LongNoteFace: their timeline does not play on.

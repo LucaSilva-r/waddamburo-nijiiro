@@ -1,5 +1,6 @@
 using System.Runtime.CompilerServices;
 using Waddamburo.App.Home;
+using Waddamburo.Editor;
 using Waddamburo.Formats.Package;
 using Waddamburo.Game;
 using Waddamburo.Game.Flow;
@@ -28,7 +29,30 @@ internal sealed class NijiiroModule : FrontendModule
 {
     /// <summary>What the frontend offers.</summary>
     public static Frontend Offers { get; } = new("nijiiro", GameMovies: false, GameSounds: false, Mascot: true, Attract: false,
-        Waiwai: false, AiBattle: false, Rewards: false, ScriptedScreens: true) { CornerButtons = false };
+        Waiwai: false, AiBattle: false, Rewards: false, ScriptedScreens: true) 
+    {
+        CornerButtons = false,
+        // It has no runners and no Waiwai.
+        LayoutRules = new(PlayerLayouts.Nijiiro, FourThree, ~(GameplayVisual.Runners | GameplayVisual.CutIns)),
+    };
+
+    /// <summary>
+    /// The built-in 4:3 screen: Green's, with the parts that are the board's there moved by themselves. The score goes in the
+    /// free space left of the gauge, the course beside the nameplate at the top (the second drum's at the bottom).
+    /// </summary>
+    internal static (double Height, double Scale, double X, double Y) FourThree(string element, bool twoPlayers, bool lower)
+    {
+        var down = lower ? -1 : 1; // the second drum's half is the first one's mirrored
+        var inward = twoPlayers ? 22 * down : 0; // the board's own move, which carries the course along
+        return element switch
+        {
+            "score" => (.75, 1, 490, twoPlayers ? -31 * down : -36),
+            "course" => (.75, 1, 428, -228 * down - inward),
+            "rollcounter" => (1, 1, 205, -20 * down),
+            "combo" => (1, 1, 0, 35 * down + inward),
+            _ => EffectsEditorSession.GreenFourThree(element, twoPlayers, lower),
+        };
+    }
 
     /// <summary>Our scripts and packages for it (games/nijiiro/skin).</summary>
     public static string Scripts => Path.Combine(InstalledSkins.ContentDirectory, "skins", "nijiiro");
