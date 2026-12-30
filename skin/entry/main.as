@@ -46,7 +46,6 @@ var GAP = 191; // between two closed boards; the open one keeps its neighbours a
 var NEAR = 305;
 var OUT_TIME = 45; // Don-chan leaves his stand for the outfit window
 var OUTFIT_INPUT = 60;
-var OUTFIT_VOICE = 30;
 var LOOK_VOICE = 30; // at rest before an outfit's name is said
 var LEAVE_TIME = 60;
 var DRESSED_TIME = 90;
@@ -261,7 +260,7 @@ function allDecided() {
         w.waiting = false;
         w.message.gotoAndStop("init");
         w.don.gotoAndPlay("select_all");
-        motion(p, "full_combo", "select_loop");
+        motion(p, "full_combo", undefined); // he stands in his last pose until the screen has gone
     }
     play("voice_common_v12a/costume_decide" + (two || wins[0].open ? "_c" : "_r"));
 }
@@ -693,7 +692,7 @@ function decide(p) {
     dressBoards();
     for (var q = 0; q < 2; q++) if (joined(q)) {
         root["don_" + (q + 1) + "p"].gotoAndPlay("mode_select");
-        motion(q, "full_combo", "select_loop");
+        motion(q, "full_combo", stays(chosen) ? "select_loop" : undefined); // his last pose until the screen has gone
     }
 }
 // The chosen board's request, of those that leave the players where they are.
@@ -760,6 +759,7 @@ function openOutfits() {
         root["don_" + (p + 1) + "p"]._visible = false;
         if (!joined(p)) continue;
         openWindow(wins[p], "outfit");
+        wins[p].don._visible = false;
         if (needsOutfit(p)) continue;
         // Nothing to choose: they wait on the same stand.
         wins[p].done = true;
@@ -771,7 +771,10 @@ function openOutfits() {
     }
 }
 function tickOutfits() {
-    if (ticks == OUTFIT_VOICE) say("costume_choose");
+    if (ticks == WINDOW_DON) {
+        say("costume_choose");
+        for (var d = 0; d < 2; d++) if (wins[d].open) popIn(wins[d]);
+    }
     var left = 0;
     for (var p = 0; p < 2; p++) {
         var w = wins[p];
@@ -782,6 +785,14 @@ function tickOutfits() {
     if (left > 0) return;
     allDecided();
     enter("dressed");
+}
+// The window's Don-chan comes out of a cloud, unless he only waits there.
+function popIn(w) {
+    if (!w.done) {
+        puff(w);
+        w.smoke = 2; // nothing to wait for: its look is the one it had
+    }
+    w.don._visible = true;
 }
 function pickOutfit(w, to) {
     if (state != "outfits" || ticks < OUTFIT_INPUT || w.done || to < 0 || to > LOOKS.length - 1 || to == w.pick) return;
@@ -1484,11 +1495,7 @@ function tickCabinetOutfits() {
         setClock(CLOCK);
         for (var p = 0; p < 2; p++) if (wins[p].open) {
             if (wins[p].finished) waitBeside(wins[p]);
-            else {
-                puff(wins[p]);
-                wins[p].smoke = 2; // nothing to wait for: its look is the one it had
-            }
-            wins[p].don._visible = true;
+            popIn(wins[p]);
         }
     }
     if (phase == "in" && ticks < WINDOW_INPUT) return;

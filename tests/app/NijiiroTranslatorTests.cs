@@ -318,6 +318,17 @@ public sealed class NijiiroTranslatorTests
     }
 
     [Fact]
+    public void AnArcadeScoreShowsTheRankOfTheRankedOne()
+    {
+        var player = show("score", clip("init solo", ("score", clip("", ("high_score_bg", clip("")), ("kirakira", clip("")))),
+            ("scorerank_1p", clip("wait in", ("scorerank_panel", clip("rank_1 rank_2 rank_7"))))));
+        player.Publish("play.rankedScore", n(610000));
+        player.Publish("play.score", n(1250000));
+        player.Advance(LumenInputSnapshot.Empty);
+        Assert.Equal(("in", "rank_2"), (label(player, "scorerank_1p"), label(player, "scorerank_1p/scorerank_panel")));
+    }
+
+    [Fact]
     public void TheHelpingHandsWindowShowsOnlyWithIt()
     {
         var player = show("papamama", clip("start loop"));

@@ -17,7 +17,7 @@ public sealed class NijiiroDanTests
             new("goods", [70, 80, 90], [80, 90, 100])], [song, song, song]);
         DanProgress first = new(40, 72, 20, 8, 40, 15, 123000);
         DanProgress total = new(60, 120, 35, 21, 45, 50, 222000);
-        NijiiroLuaScreen.InstallDanResult(globals, new(course, [new(0, 3, 5, default) { MaxCombo = 40 }, new(0, 3, 6, default) { MaxCombo = 25 }], 2, total, 0) { SongEnds = [first] });
+        NijiiroLuaScreen.InstallDanResult(globals, new(course, [new(0, 3, 5, default) { MaxCombo = 40 }, new(0, 3, 6, default) { MaxCombo = 25 }], 2, total, 0) { SongEnds = [first] }, null);
 
         Assert.Equal("90% or higher", NijiiroLuaScreen.DanTarget(course, "requirement_soul_gauge", null));
         Assert.Equal("Less than 20", NijiiroLuaScreen.DanTarget(course, "requirement_less_than_1_1", null));
@@ -63,9 +63,9 @@ public sealed class NijiiroDanTests
             [song, song, song]);
         NijiiroLuaScreen.InstallDan(lua.Globals, records, [new(course, [track, track, track])],
             new(new Dictionary<string, string>(), [new(123, "demo", 0, [1, 2, 3])]),
-            new Dictionary<string, int> { ["hash"] = 2 });
+            new Dictionary<string, int> { ["hash"] = 4 });
         var board = lua.Call(cabinet["DaniInfo"], 1)[0].Table!;
-        Assert.Equal(2, records["normal_rank"].Table![1].Number);
+        Assert.Equal(5, records["normal_rank"].Table![1].Number); // the gold stamp
         Assert.Equal(123, board["songs"].Table![3].Table!["uid"].Number);
         Assert.Equal(3, board["songs"].Table![1].Table!["course"].Number); // hard, counted from 1
         var exam = board["borders"].Table![2].Table!;

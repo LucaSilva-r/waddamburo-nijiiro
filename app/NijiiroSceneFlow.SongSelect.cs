@@ -197,11 +197,16 @@ internal sealed partial class NijiiroSceneFlow
         }
     }
 
-    // What the results and the song's own parts need of a pick.
-    private void prepareResults(PlayRequest request)
+    // What the results need of a pick, once a pick. (Online one can be taken back, and becomes another request once both have one.)
+    private void prepareResults()
     {
-        _results.Prepare(request);
+        var pending = Shell.PlayRequests.Pending;
+        if (pending == _prepared)
+            return;
+        _prepared = pending;
+        if (pending is null)
+            return;
+        _results.Prepare(pending);
         _randomUsed |= Shell.Hosts.SongSelect?.Session.Report("randomUsed") is true;
-        NijiiroScreens.Instance.Song = request.Song.Source == SongSourceKind.Nijiiro ? request.Song.StableId : null;
     }
 }

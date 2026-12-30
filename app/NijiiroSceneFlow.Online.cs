@@ -64,6 +64,7 @@ internal sealed partial class NijiiroSceneFlow
         {
             base.Tick(input);
             screens.tellOnline();
+            screens.prepareResults(); // a course picked here for the other player's song
         }
 
         public override void Exit(SceneId scene)

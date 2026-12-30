@@ -112,6 +112,7 @@ public sealed class NijiiroGameplaySkin : IGameplaySkin
         var name = Path.GetFileNameWithoutExtension(parts[^1]);
         return "enso/" + (parts[^2] is "donbg" or "fever" or "dancer" ? parts[^2]
             : name.StartsWith("bg_fever", StringComparison.OrdinalIgnoreCase) ? "bg_fever"
+            : name.StartsWith("bg_nomal", StringComparison.OrdinalIgnoreCase) ? "bg_nomal"
             : name is "tamashii_gage" or "ai_tamashii_gauge" ? "gauge" : name);
     }
 

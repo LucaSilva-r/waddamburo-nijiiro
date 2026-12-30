@@ -58,7 +58,7 @@
     }
 
     _root.createEmptyMovieClip("translatorTimer", 99999).onEnterFrame = function() {
-        if (!changed || !Wd.has("dan.exam.count")) return;
+        if (!changed || Wd.get("dan.exam.value", 0) == undefined || Wd.get("dan.exam.target", 0) == undefined) return;
         changed = false;
         var rows = 0;
         for (var i = 0; i < Wd.get("dan.exam.count"); i++) {

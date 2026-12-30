@@ -19,7 +19,8 @@ public sealed partial class NijiiroLuaScreen
         return Requirement(words, exam.Type, DanExams.Target(exam.Red, column - 1));
     }
 
-    internal static void InstallDanResult(LuaTable g, DanCourseResult result)
+    // before: the player's best pass of the course until this one was kept; null: it was not (a guest's, an autoplay's).
+    internal static void InstallDanResult(LuaTable g, DanCourseResult result, int? before)
     {
         var course = result.Course;
         var rank = course.Rank is >= 6 and <= 24 ? course.Rank - 5 : Extra;
@@ -37,11 +38,14 @@ public sealed partial class NijiiroLuaScreen
         g["g_gaugeBorderValue_"] = gauge?.Red.FirstOrDefault() ?? 0;
         g["g_gaugeBorder_"] = g["g_gaugeBorderValue_"].Number / 2;
         g["g_gaugeGoodBorder_"] = gauge?.Gold.FirstOrDefault() ?? 0;
-        g["g_odaiResult_"] = result.Level;
+        g["g_odaiResult_"] = result.Pass;
         foreach (var name in new[] { "getRewardNum", "noticeRewardNum", "optionSpeed", "optionRandomlv", "optionNoteDrawAdjust" })
             g[$"g_{name}_"] = 0;
+        // Any option but none has the screen say that the challenge is not recorded; this one shows nowhere else.
+        g["g_optionNeiro_"] = before is null && result.Pass > 0 ? 1 : 0;
         g["g_optionReverse_"] = g["g_optionDron_"] = false;
-        g["g_daniRank_"] = new LuaTable { MissingIndex = static (_, _) => 0 };
+        // The other ranks count as tried: a first pass of all gives a song folder on the cabinet's Song Select, which ours lacks.
+        g["g_daniRank_"] = new LuaTable { MissingIndex = (_, index) => index.Number == rank ? clearRank(before ?? 0) : 1 };
 
         // Song ends are cumulative. The last song can end early when an exam fails.
         DanProgress end(int i) => i < 0 ? default : i >= result.SongsPlayed - 1 ? result.Total : result.SongEnds.ElementAtOrDefault(i);

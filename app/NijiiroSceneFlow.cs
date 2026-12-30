@@ -124,7 +124,7 @@ internal sealed partial class NijiiroSceneFlow : FlowScene
             _screen = new NijiiroLuaScreen(id, script, nijiiro.Source, nijiiro.Builder, nijiiro.Audio, nijiiro.Catalog,
                 dan is null ? played : null, players: _players,
                 courses: id == NijiiroScreenId.DaniSelect ? _courses : null,
-                medals: id == NijiiroScreenId.DaniSelect ? Shell.Dan.Bests() : null, danResult: dan,
+                passes: id == NijiiroScreenId.DaniSelect ? Shell.Dan.Passes() : null, danResult: dan, danBefore: Shell.Dan.KeptOver,
                 aiPlays: played?.Ai is not null ? _results.AiPlays : null);
         }
         catch (Exception exception) when (exception is Skins.Nijiiro.Interpreter.LuaException or IOException or InvalidDataException)
@@ -190,12 +190,8 @@ internal sealed partial class NijiiroSceneFlow : FlowScene
             openOwn(songSelect.HasSongProvider);
             tellOwn();
             songSelect.Tick(input);
-            // (Online a pick can be taken back, and becomes another request once both have one.)
-            var pending = Shell.PlayRequests.Pending;
-            _leaving = pending is not null;
-            if (pending is not null && pending != _prepared)
-                prepareResults(pending);
-            _prepared = pending;
+            _leaving = Shell.PlayRequests.Pending is not null;
+            prepareResults();
             return;
         }
         if (Shell.Scenes.FinishFade())

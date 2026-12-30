@@ -20,8 +20,10 @@
         if (score == undefined) return;
         var glows = Wd.has("play.best") && Wd.get("play.best") > 0 && score > Wd.get("play.best"), now = 0, left = score;
         _root.score.high_score_bg._visible = _root.score.kirakira._visible = glows;
-        // The emblem slides in and leaves by itself. ponytail: not in a dan course, whose score is several songs'.
-        while (now < RANKS.length && score >= RANKS[now]) now++;
+        // The emblem slides in and leaves by itself. Its rank is the ranked score's, as on the results: an arcade score passes
+        // a million. ponytail: not in a dan course, whose score is several songs'.
+        var ranked = Wd.has("play.rankedScore") ? Wd.get("play.rankedScore") : score;
+        while (now < RANKS.length && ranked >= RANKS[now]) now++;
         if (now > rank && !Wd.has("dan.rank")) {
             var emblem = _root["scorerank_" + side];
             emblem.gotoAndPlay("in");

@@ -63,7 +63,7 @@ public sealed partial class NijiiroLuaScreen : INijiiroScreen
         NijiiroEnsoResult? ensoResult = null,
         INijiiroPlayerData? players = null,
         IReadOnlyList<DanCourseStatus>? courses = null,
-        IReadOnlyDictionary<string, int>? medals = null, DanCourseResult? danResult = null,
+        IReadOnlyDictionary<string, int>? passes = null, DanCourseResult? danResult = null, int? danBefore = null,
         IReadOnlyList<NijiiroEnsoResult>? aiPlays = null)
     {
         _courses = courses;
@@ -98,10 +98,10 @@ public sealed partial class NijiiroLuaScreen : INijiiroScreen
 
         installHostApi();
         if (courses is not null)
-            InstallDan(_lua.Globals, _entryPlayers[0]["user_data"].Table!["daniRecordInfo"].Table!, courses, _catalog, medals);
+            InstallDan(_lua.Globals, _entryPlayers[0]["user_data"].Table!["daniRecordInfo"].Table!, courses, _catalog, passes);
         _danResult = danResult;
         if (danResult is not null)
-            InstallDanResult(_lua.Globals, danResult);
+            InstallDanResult(_lua.Globals, danResult, danBefore);
         else if (id == NijiiroScreenId.Result)
             InstallResultGlobals(_lua.Globals, _players, ensoResult ?? new NijiiroEnsoResult("10tai", 3, 500_000, 200, 20, 5, 120, 15, 42, true));
 
@@ -252,8 +252,7 @@ public sealed partial class NijiiroLuaScreen : INijiiroScreen
         g["CardTouchError"] = enumeration("kNone", "kServerAccess", "kClosing", "kClosed", "kBeforeMaintenance", "kUnderMaintenance",
             "kOther", "kSameCard", "kReadError", "kCardFail", "kDataFail", "kCardError");
         g["EnsoLevelType"] = enumeration("kEasy", "kNormal", "kHard", "kMania", "kUra");
-        g["DaniClearRank"] = enumeration("kNoPlay", "kRedClear", "kGoldClear", "kRedFullCombo", "kGoldFullCombo", "kRedAllGood", "kGoldAllGood");
-        g["DaniClearRank"].Table!["kNone"] = 0;
+        g["DaniClearRank"] = enumeration("kNone", "kNoPlay", "kRedClear", "kRedFullCombo", "kRedAllGood", "kGoldClear", "kGoldFullCombo", "kGoldAllGood");
         g["QRCodeType"] = enumeration("kNone", "kCustomFolder", "kDaniGaiden", "kPresentQR", "kSongGet", "kSongSelect",
             "kTitleGet", "kTitleTrial", "kTournamentEntry");
         g["QRCostumeType"] = enumeration("kNone");
@@ -544,6 +543,13 @@ public sealed partial class NijiiroLuaScreen : INijiiroScreen
         fill("g_rewardNameKey", static reward => reward.NameKey);
         fill("g_rewardTokenId", static _ => -1); // no event's
         g["g_getRewardNum"].Table![lane + 1] = rewards.Count;
+        // None after all: nothing to stop for, and Don-chan jumps on to the end as a guest's does.
+        if (rewards.Count == 0)
+        {
+            g["g_rewardTokenId" + side] = new LuaTable();
+            if (g["Main"].Table is { } main)
+                main[$"isGetDefaultReward{side}_"] = false;
+        }
     }
 
     /// <inheritdoc cref="SetRewards(LuaTable, int, IReadOnlyList{NijiiroReward})"/>
@@ -785,8 +791,19 @@ public sealed partial class NijiiroLuaScreen : INijiiroScreen
 
     private LuaValue childClip(LuaTable self, string name)
     {
-        var (movie, path) = resolveMounted((int)self["_mid"].Number, joinPath(self["_path"].ToString(), name));
-        return movieClip(movie, path);
+        var own = (int)self["_mid"].Number;
+        var (movie, path) = resolveMounted(own, joinPath(self["_path"].ToString(), name));
+        if (movie != own)
+            return movieClip(movie, path);
+        var from = self["_path"].ToString();
+        path = Named(_movies[own], from, name, path);
+        // The movies loaded into the clips below are part of it (the dan promotion's letters, named from the results' own clip).
+        if (name.Length > 0 && _movies[own].InstanceFrame(path) is null)
+            foreach (var ((outer, place), inner) in _mounted)
+                if (outer == own && place.StartsWith(from.Length == 0 ? "" : from + "/", StringComparison.Ordinal)
+                    && _movies[inner].FindBelow("", name) is { } below)
+                    return movieClip(inner, below);
+        return movieClip(own, path);
     }
 
     private LuaValue currentFrame(LuaTable mc)

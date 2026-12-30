@@ -53,13 +53,14 @@ internal sealed class NijiiroScreens : IScreenCompositions
     public SceneDefinition DaniSelect(int side) => empty(FlowScenes.DaniSelect);
 
     public SceneDefinition Gameplay(SceneId id, Random random, Formats.Layout.EnsoLayout layout, GameplaySceneComposition.ThemedSkin? theme = null,
-        int side = 0, bool twoPlayers = false, bool dojo = false)
+        int side = 0, bool twoPlayers = false, bool dojo = false, Waddamburo.Catalog.SongKey? song = null)
     {
         if (dojo && DojoParts is { Count: > 0 } course)
             return NijiiroGameplayScene.Create(id, course);
         if ((twoPlayers ? DuetParts : Parts) is not { Count: > 0 } parts || dojo || (twoPlayers && SecondParts is not { Count: > 0 }))
             return ours.Gameplay(id, random, layout, theme, side, twoPlayers, dojo);
-        var (chosen, second) = NijiiroGameplayScene.ForSong(parts, twoPlayers ? SecondParts : null, Song is { } song ? SongParts.GetValueOrDefault(song) : null,
+        var (chosen, second) = NijiiroGameplayScene.ForSong(parts, twoPlayers ? SecondParts : null,
+            song is { Source: Waddamburo.Catalog.SongSourceKind.Nijiiro, StableId: var played } ? SongParts.GetValueOrDefault(played) : null,
             RandomParts, random, exists: path => MovieFolder is null
                 || File.Exists(Path.Combine(Path.GetDirectoryName(MovieFolder)!, Path.ChangeExtension(path.Replace('\\', '/'), ".nulm"))));
         return NijiiroGameplayScene.Create(id, chosen, second);
@@ -91,9 +92,6 @@ internal sealed class NijiiroScreens : IScreenCompositions
 
     /// <summary>enso_rand_part's pools.</summary>
     public IReadOnlyDictionary<int, string[]> RandomParts { get; set; } = new Dictionary<int, string[]>();
-
-    /// <summary>The Nijiiro song about to be played (its id); null: another library's (random parts).</summary>
-    public string? Song { get; set; }
 
     public SceneDefinition Results => empty(FlowScenes.Result);
 

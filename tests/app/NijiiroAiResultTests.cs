@@ -67,6 +67,19 @@ public sealed class NijiiroAiResultTests
     }
 
     [Fact]
+    public void ASongThatGivesNothingDoesNotStopTheResults()
+    {
+        var (globals, main) = (new LuaTable(), new LuaTable());
+        NijiiroLuaScreen.InstallResultGlobals(globals, null,
+            new NijiiroEnsoResult("a", 3, 3200, 20, 6, 1, 15, 2, 45, true) { RewardsExpected = true });
+        main["isGetDefaultReward1p_"] = true; // what the screen's script made of the reward asked for
+        globals["Main"] = main;
+        NijiiroLuaScreen.SetRewards(globals, 0, []);
+        Assert.True(globals["g_rewardTokenId1p"].Table![0].IsNil);
+        Assert.False(main["isGetDefaultReward1p_"].IsTruthy);
+    }
+
+    [Fact]
     public void AnotherLibrarysSongBringsItsTitle()
     {
         var play = new NijiiroEnsoResult("a", 3, 3200, 20, 6, 1, 15, 2, 45, true) { Ai = NijiiroAiResult.Of(Battle, 3200, false) };

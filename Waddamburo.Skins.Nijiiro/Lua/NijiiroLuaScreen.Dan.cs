@@ -7,7 +7,7 @@ namespace Waddamburo.Skins.Nijiiro.Lua;
 public sealed partial class NijiiroLuaScreen
 {
     internal static void InstallDan(LuaTable globals, LuaTable records, IReadOnlyList<DanCourseStatus> courses,
-        NijiiroCatalogData catalog, IReadOnlyDictionary<string, int>? medals)
+        NijiiroCatalogData catalog, IReadOnlyDictionary<string, int>? passes)
     {
         var cabinet = globals["Cabinet"].Table!;
         globals["SpeedTypes"] = enumeration("kNormal");
@@ -28,7 +28,7 @@ public sealed partial class NijiiroLuaScreen
         {
             var status = courses[index - 1];
             var course = status.Course;
-            ranks[index] = medals?.GetValueOrDefault(course.Hash) ?? 0;
+            ranks[index] = clearRank(passes?.GetValueOrDefault(course.Hash) ?? 0);
             var tracks = new LuaTable();
             for (var i = 0; i < status.Songs.Count; i++)
             {
@@ -52,6 +52,9 @@ public sealed partial class NijiiroLuaScreen
         // The script builds a placeholder even when no QR challenge was scanned.
         cabinet["GaidenDaniInfo"] = fn("GaidenDaniInfo", c => c.Return(boards[1]));
     }
+
+    // DaniClearRank of a pass (DanCourseResult.PassOf): 1 is a course tried without one.
+    private static int clearRank(int pass) => pass == 0 ? 0 : pass + 1;
 
     // The movie has fixed rank artwork from fifth kyu to Tatsujin. Green's earlier
     // ranks and challenges share the final (extra course) board.
