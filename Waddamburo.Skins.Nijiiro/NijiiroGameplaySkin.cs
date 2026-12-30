@@ -21,14 +21,22 @@ public sealed class NijiiroGameplaySkin : IGameplaySkin
     /// <param name="name">The player's name.</param>
     /// <param name="title">Their title; empty = none shown.</param>
     /// <param name="plate">The title's background.</param>
+    /// <param name="dan">Their dan badge (<see cref="DanLabel(Waddamburo.Game.Scores.ScoreProfile?)"/>); null = none.</param>
     /// <param name="main">The plate's main clip, where the movie is part of another.</param>
     /// <param name="seated">False for an entry not yet at a drum: no drum mark.</param>
-    public static void SetNamePlate(LumenPlayer board, int side, string name, string title, int plate, string main = "main", bool seated = true)
+    public static void SetNamePlate(LumenPlayer board, int side, string name, string title, int plate, string? dan, string main = "main", bool seated = true)
     {
         var drum = side == 1 ? "2p" : "1p";
         var titled = !string.IsNullOrWhiteSpace(title);
         // Both timelines are selectors. Playing either one advances into the other layouts or backgrounds.
-        board.TryGotoLabel(main, seated ? drum + (titled ? "_shougou" : "_coin") : titled ? "newentry_shougou" : "newentry", play: false);
+        var layout = (titled ? "_shougou" : "") + (dan is not null ? "_dani" : "");
+        board.TryGotoLabel(main, seated ? drum + (layout.Length > 0 ? layout : "_coin") : "newentry" + layout, play: false);
+        if (dan is not null)
+        {
+            // ponytail: "clear" always: the profile does not say if it was a full combo ("full") or all good ("donfull").
+            board.TryGotoLabel(main + "/dani", "clear", play: false);
+            board.TryGotoLabel(main + "/dani/dani_clear_instance", dan, play: false);
+        }
         board.TryGotoLabel(main + "/plate_player_no", drum, play: false);
         board.TryGotoLabel(main + "/title_instance", NijiiroLaneMovies.TitleLabel(plate), play: false);
         board.SetInstanceHidden(main + "/plate_player_no", !seated);
@@ -37,6 +45,20 @@ public sealed class NijiiroGameplaySkin : IGameplaySkin
         board.SetInstanceText(main + "/text_title", titled ? title : "");
         board.SetInstanceText(main + "/text_name", name);
     }
+
+    /// <summary>A profile's dan badge on the name plate; null: none, or a rank below Nijiiro's first (5th kyu).</summary>
+    public static string? DanLabel(Waddamburo.Game.Scores.ScoreProfile? profile) =>
+        DanName(DanNumber(profile)) is { } name ? name + (profile!.DanGold ? "_gold" : "_red") : null;
+
+    // The game's number for a profile's dan (1 Beginner to 25 Tatsujin): 1 is 5th kyu, 19 Tatsujin; 0 or less: none.
+    internal static int DanNumber(Waddamburo.Game.Scores.ScoreProfile? profile) => (profile?.DisplayDanRank ?? 0) - 6;
+
+    internal static string? DanName(int number) => number switch
+    {
+        >= 1 and <= 5 => $"{6 - number}kyuu",
+        >= 6 and <= 19 => $"{number - 5}dan",
+        _ => null,
+    };
 
     public bool ShowBranchBar(LumenPlayer bar)
     {
@@ -349,7 +371,7 @@ internal sealed class NijiiroLaneMovies : ILaneMovies
             // Only AI battle tells a lane it shares: AI-Don's (Nijiiro has no Waiwai).
             if (sharedVoltage)
             {
-                NijiiroGameplaySkin.SetNamePlate(_namePlate, side, "", "", 0);
+                NijiiroGameplaySkin.SetNamePlate(_namePlate, side, "", "", 0, null);
                 _namePlate.TryGotoLabel("main", "ai", play: false);
                 _namePlate.Advance(LumenInputSnapshot.Empty);
                 _namePlate.SetInstanceText("main/text_name", _wordlist?.GetValueOrDefault("ai_result_rival_name_default") ?? "AIどん");
@@ -359,7 +381,7 @@ internal sealed class NijiiroLaneMovies : ILaneMovies
                 // A lone right-drum player is shown as 1P, as on Song Select (the game's entry makes them 1P).
                 var shown = twoPlayers ? side : 0;
                 NijiiroGameplaySkin.SetNamePlate(_namePlate, shown, TaikoGuest.Profiles[side] is null && _wordlist?.GetValueOrDefault($"name_entry_default_name_0{shown + 1}")
-                    is { Length: > 0 } name ? name : TaikoGuest.Name(side), TaikoGuest.Title(side), TaikoGuest.TitlePlate(side));
+                    is { Length: > 0 } name ? name : TaikoGuest.Name(side), TaikoGuest.Title(side), TaikoGuest.TitlePlate(side), NijiiroGameplaySkin.DanLabel(TaikoGuest.Profiles[side]));
             }
         _steps = NijiiroGameplaySkin.ComboSteps(course);
     }

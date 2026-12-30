@@ -159,7 +159,7 @@ internal sealed partial class NijiiroSceneFlow
         });
         // (Its clip is a new one whenever the dialog opens.)
         if (_cardOn >= 0 && _players.Reader.Card is { } card)
-            NijiiroGameplaySkin.SetNamePlate(movie, _cardOn, card.DisplayName, TaikoGuest.Title(card), card.TitlePlate,
+            NijiiroGameplaySkin.SetNamePlate(movie, _cardOn, card.DisplayName, TaikoGuest.Title(card), card.TitlePlate, NijiiroGameplaySkin.DanLabel(card),
                 "taiko_select_instance/main_instance/info_instance/nameplate_instance/main", seated: false);
         for (var side = 0; side < 2; side++)
         {
@@ -230,7 +230,8 @@ internal sealed partial class NijiiroSceneFlow
                 _dressAt[side] = Shell.Tick + (fresh || columns is null ? 0 : SmokeTicks); // (no smoke but while choosing)
                 var name = profile?.DisplayName is { Length: > 0 } own ? own
                     : _installation?.Catalog.Wordlist.GetValueOrDefault($"name_entry_default_name_0{side + 1}") is { Length: > 0 } guest ? guest : TaikoGuest.Name(side);
-                NijiiroGameplaySkin.SetNamePlate(movie, side, name, TaikoGuest.Title(profile), profile?.TitlePlate ?? 0, $"nameplate_instance_{side + 1}/main");
+                NijiiroGameplaySkin.SetNamePlate(movie, side, name, TaikoGuest.Title(profile), profile?.TitlePlate ?? 0,
+                    NijiiroGameplaySkin.DanLabel(profile), $"nameplate_instance_{side + 1}/main");
             }
             if (_dressAt[side] >= 0 && Shell.Tick >= _dressAt[side])
             {

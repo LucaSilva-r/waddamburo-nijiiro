@@ -35,6 +35,21 @@ public sealed class NijiiroDanTests
         Assert.Equal(0, globals["g_odaiClearType_"].Table![3].Number);
     }
 
+    [Theory]
+    [InlineData(3, 0, true)] // the plate shows a dan: a pass moves it up
+    [InlineData(3, null, false)] // not kept (a guest's, an autoplay's)
+    [InlineData(-6, 0, false)] // no dan on the plate
+    public void APassMovesThePlatesDanUp(int worn, int? before, bool moves)
+    {
+        var globals = new LuaTable { ["Cabinet"] = new LuaTable() };
+        var song = new DanCourseSong("demo", 3, "Example", 100, []);
+        DanCourse course = new(7, "初段", "", [new("soul_gauge", [90], [95])], [song, song, song]);
+        NijiiroLuaScreen.InstallDanResult(globals, new(course, [], 3, default, 1), before, worn);
+        Assert.Equal(moves, globals["g_dispDani_"].IsTruthy);
+        Assert.Equal(6, globals["g_odaiDani_"].Number);
+        Assert.Equal(Math.Max(worn, 0), globals["g_playerDani_"].Number);
+    }
+
     [Fact]
     public void GreenBoardsKeepRankOrderAndPutEarlierRanksWithExtras()
     {

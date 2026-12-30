@@ -1,4 +1,5 @@
 using Waddamburo.Game.Dan;
+using Waddamburo.Game.Don;
 using Waddamburo.Skins.Nijiiro.Interpreter;
 using Waddamburo.Lumen.Rendering;
 using Waddamburo.Lumen.Runtime;
@@ -101,7 +102,7 @@ public sealed partial class NijiiroLuaScreen : INijiiroScreen
             InstallDan(_lua.Globals, _entryPlayers[0]["user_data"].Table!["daniRecordInfo"].Table!, courses, _catalog, passes);
         _danResult = danResult;
         if (danResult is not null)
-            InstallDanResult(_lua.Globals, danResult, danBefore);
+            InstallDanResult(_lua.Globals, danResult, danBefore, NijiiroGameplaySkin.DanNumber(_players?.Profile(0)));
         else if (id == NijiiroScreenId.Result)
             InstallResultGlobals(_lua.Globals, _players, ensoResult ?? new NijiiroEnsoResult("10tai", 3, 500_000, 200, 20, 5, 120, 15, 42, true));
 
@@ -308,9 +309,13 @@ public sealed partial class NijiiroLuaScreen : INijiiroScreen
             // A reward tried on, before the player says yes (SetCostume) or no (ChangeDonForPlayDataOnly).
             ("ChangeCostume", fn("ChangeCostume", c =>
             {
-                if (donPlayer(c) is { } side && c[1].Table is { } costume)
-                    Don!.Appearance?.Invoke(side, (_players?.Look(side) ?? DefaultLook) with { Costume = costumeParts(costume) });
+                if (donPlayer(c) is not { } side || c[1].Table is not { } costume)
+                    return;
+                var look = (_players?.Look(side) ?? DefaultLook) with { Costume = costumeParts(costume) };
+                // The dan costume is the passed course's.
+                Don!.Appearance?.Invoke(side, look.Costume[0] == DonCostume.Dan ? look with { DanRank = (int)g["g_odaiDani_"].Number + 6 } : look);
             })),
+            ("GetDaniKigurumiID", constant(DonCostume.Dan)),
             ("ChangeDefaultDon", fn("ChangeDefaultDon", donKind)));
         g["QRAccessWindow"] = stub("QRAccessWindow", LuaValue.Nil, ("IsPlay", constant(false)));
         g["TEntryNumber"] = stub("TEntryNumber", LuaValue.Nil);
@@ -412,11 +417,15 @@ public sealed partial class NijiiroLuaScreen : INijiiroScreen
             })),
             ("SetCostume", fn("SetCostume", c =>
             {
-                if (c.OptNumber(0, -1) is 0 or 1 && c[1].Table is { } costume)
-                    _players?.Wear((int)c[0].Number, costumeParts(costume));
+                // The dan costume a pass puts on is for the results only: the account's own stays (TaikOnline hands out
+                // the dan costume, and says which rank's).
+                if (c.OptNumber(0, -1) is 0 or 1 && c[1].Table is { } costume && costumeParts(costume) is var parts && parts[0] != DonCostume.Dan)
+                    _players?.Wear((int)c[0].Number, parts);
             })),
             ("GetNamePlateTitleLabel", fn("GetNamePlateTitleLabel", c => c.Return(NijiiroLaneMovies.TitleLabel((int)c.OptNumber(0, 0))))),
-            ("GetNamePlateDaniLabel", constant("")),
+            ("GetNamePlateDaniLabel", fn("GetNamePlateDaniLabel", c => c.Return(NijiiroGameplaySkin.DanName((int)c.OptNumber(0, 0) % WornDan) ?? ""))),
+            ("GetDaniRecordInfo", fn("GetDaniRecordInfo", c => c.Return(player(c)["user_data"].Table!["daniRecordInfo"]))),
+            ("SetDaniRecordInfo", fn("SetDaniRecordInfo", static _ => { })), // (the script changed the table itself)
             ("GetPlayMode", constant(g["GameMode"].Table![_aiBattle ? "kAI" : "kEnso"])),
             // A solo player sits in the first slot already.
             ("CopySingle2PTo1P", fn("CopySingle2PTo1P", static _ => { })),
@@ -433,7 +442,18 @@ public sealed partial class NijiiroLuaScreen : INijiiroScreen
         var data = p["user_data"].Table!;
         data["title"] = _players.Title(side) ?? "";
         data["title_base_id"] = _players.TitlePlate(side);
+        if (_players.Profile(side) is { } profile && NijiiroGameplaySkin.DanNumber(profile) is > 0 and var dan)
+        {
+            data["disp_info"].Table!["is_disp_dani"] = true;
+            var records = data["daniRecordInfo"].Table!;
+            records["now_dani"] = WornDan + dan;
+            records["normal_rank"].Table![WornDan + dan] = profile.DanGold ? 5 : 2; // DaniClearRank.kGoldClear, kRedClear
+        }
     }
+
+    // The badge's dan is of a course the account chose on the site, not of the boards here: numbered apart from
+    // their ranks (normal_rank), so neither shows the other's pass.
+    private const int WornDan = 100;
 
     private static LuaTable makePlayData()
     {
@@ -941,9 +961,8 @@ public sealed partial class NijiiroLuaScreen : INijiiroScreen
         if (slash >= 0) path = joinPath(path, fullPath[(slash + 1)..]);
 
         // A slot can belong to a movie mounted below this one (course select's instance_guide is on its board).
-        var (owner, slot) = (OwnerOf(movie, id => _movies[id].InstanceFrame(path) is not null, _mounted) ?? movie, path);
-        if (_danResult is not null && path == "nameplate_instance_1") slot = "main_mc/plate_1p_instance";
-        var child = _builder.MountChild(_movies[owner], slot, stripLumenPrefix(moviePath), out var canonical);
+        var owner = OwnerOf(movie, id => _movies[id].InstanceFrame(path) is not null, _mounted) ?? movie;
+        var child = _builder.MountChild(_movies[owner], path, stripLumenPrefix(moviePath), out var canonical);
         if (child is null)
         {
             Console.WriteLine($"[LuaHost] LoadMovie miss: '{moviePath}' -> '{path}' (movie #{movie})");

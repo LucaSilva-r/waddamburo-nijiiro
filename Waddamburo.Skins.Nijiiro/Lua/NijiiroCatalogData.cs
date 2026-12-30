@@ -205,6 +205,10 @@ public interface INijiiroPlayerData
     Waddamburo.Game.Scores.DonLook? Look(int side) => null;
 
     int TitlePlate(int side) => 0;
+
+    /// <summary>The side's account, or null for a guest.</summary>
+    Waddamburo.Game.Scores.ScoreProfile? Profile(int side) => null;
+
     /// <summary>A reward's title or costume ([kigurumi, head, body, face, puchi]) put on, or the old title (id 0) put back.</summary>
     void Wear(int side, int titleId, string title, int plate) { }
     void Wear(int side, int[] costume) { }

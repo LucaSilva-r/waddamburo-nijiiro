@@ -168,6 +168,8 @@ internal sealed class NijiiroPlayers(GameShell shell, NijiiroRewards rewards) : 
 
     public int TitlePlate(int side) => TaikoGuest.TitlePlate(MapSide(side));
 
+    public ScoreProfile? Profile(int side) => TaikoGuest.Profiles.ElementAtOrDefault(MapSide(side));
+
     public bool ToneAllowed(int side, int tone) =>
         TaikoGuest.Profiles.ElementAtOrDefault(MapSide(side))?.Locked?.Tones?.Contains(tone) != true;
 

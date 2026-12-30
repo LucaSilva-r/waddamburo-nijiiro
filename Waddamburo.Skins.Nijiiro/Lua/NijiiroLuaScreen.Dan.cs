@@ -15,6 +15,8 @@ public sealed partial class NijiiroLuaScreen
         globals["daniGaidenOdaiId_entry"] = -1;
         globals["DaniNum"] = cabinet["DaniNum"] = courses.Count;
         var ranks = new LuaTable { MissingIndex = static (_, _) => 0 };
+        // (The badge's own entry stays.)
+        if (records["now_dani"].Number is > 0 and var worn) ranks[worn] = records["normal_rank"].Table![worn];
         records["normal_rank"] = ranks;
         records["gaiden_rank"] = new LuaTable { MissingIndex = static (_, _) => 0 };
         records["normal_score"] = records["gaiden_score"] = new LuaTable

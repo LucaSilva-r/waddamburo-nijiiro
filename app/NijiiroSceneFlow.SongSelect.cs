@@ -110,7 +110,8 @@ internal sealed partial class NijiiroSceneFlow
                 continue; // the script names him
             }
             Shell.Don?.SetLook(side, _players.Look(side));
-            NijiiroGameplaySkin.SetNamePlate(movie, side, _players.Name(side) ?? "", _players.Title(side) ?? "", _players.TitlePlate(side), $"main/plate_{side + 1}p_instance/main");
+            NijiiroGameplaySkin.SetNamePlate(movie, side, _players.Name(side) ?? "", _players.Title(side) ?? "", _players.TitlePlate(side),
+                NijiiroGameplaySkin.DanLabel(_players.Profile(side)), $"main/plate_{side + 1}p_instance/main");
             tellRecord(movie, side);
         }
     }

@@ -31,7 +31,8 @@
         else clip.gotoAndStop(label);
     }
 
-    function draw(clip, exam) {
+    // An ended song's small bar only stands: its states run on into each other when played.
+    function draw(clip, exam, ended) {
         // "Less than": bar and number are what is left of it, as on the game's results.
         var under = exam.type == "bads" || exam.type == "oks";
         var left = Math.min(Math.max(under ? exam.target - exam.value : exam.value, 0), 9999999);
@@ -43,8 +44,8 @@
             : exam.gold > 0 && exam.value >= exam.gold ? "max"
             : percent == 100 ? "up_100" : percent >= 80 ? "up_95" : percent >= 50 ? "up_80" : "up_50";
         var bar = clip.score_gauge_bar_mc, number = clip.score_gauge_num_mc, way = under ? "down" : "up";
-        go(bar, state, true);
-        go(number, state, true);
+        go(bar, state, !ended);
+        go(number, state, !ended);
         go(bar.score_gauge_bar_type_mc, "type_" + way);
         go(bar.score_gauge_bar_type_mc["score_gauge_bar_" + way + "_mc"], "gauge_" + percent);
         // From the bar's left end, which is the seventh digit's place.
@@ -69,7 +70,7 @@
             var clip = perSong ? row.score_01_mc : row.score_all_mc;
             if (perSong && song == 1) go(clip, "1st");
             if (ended[i] != undefined) {
-                draw(clip["score_gauge_s" + (song - 1) + "_mc"], ended[i]);
+                draw(clip["score_gauge_s" + (song - 1) + "_mc"], ended[i], true);
                 ended[i] = undefined;
                 go(clip, song == 2 ? "1st_end" : "2nd_end", true);
             }

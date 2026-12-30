@@ -33,7 +33,7 @@ internal sealed partial class NijiiroSceneFlow
             return false;
         plate.Hidden = profile is null;
         if (profile is not null)
-            NijiiroGameplaySkin.SetNamePlate(plate, side, profile.DisplayName, TaikoGuest.Title(profile), profile.TitlePlate);
+            NijiiroGameplaySkin.SetNamePlate(plate, side, profile.DisplayName, TaikoGuest.Title(profile), profile.TitlePlate, NijiiroGameplaySkin.DanLabel(profile));
         return true;
     }
 

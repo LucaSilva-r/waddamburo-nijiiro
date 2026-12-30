@@ -212,11 +212,23 @@ public sealed class NijiiroTranslatorTests
     [Fact]
     public void TheDansGaugeHasItsOwnLineAndLeavesTheFirstRowForTheNextRequirement()
     {
-        var gauge = show("tamashii_gauge", clip("init dani_enso", ("gauge_mc", clip("border_0 border_46", ("gauge_lamp_mc", clip("gage_0 gage_25"))))),
+        var gauge = show("tamashii_gauge", clip("init dani_enso", ("gauge_mc", clip("border_0 border_46",
+                ("gauge_lamp_mc", clip("gage_0 gage_25 gage_46 gage_50", ("lamp", clip("lamp_1p lamp_2p lamp_clear")))), ("tamashii_mc", clip("not_clear clear fever_start fever_end_clear"))))),
             static player => player.Publish("dan.gauge", n(92)));
         gauge.Publish("play.gauge", n(.5));
         gauge.Advance(LumenInputSnapshot.Empty);
         Assert.Equal(("border_46", "gage_25"), (label(gauge, "gauge_mc"), label(gauge, "gauge_mc/gauge_lamp_mc")));
+        void gaugeIs(double value, string lamp, string soul)
+        {
+            gauge.Publish("play.gauge", n(value));
+            gauge.Advance(LumenInputSnapshot.Empty);
+            Assert.Equal((lamp, soul), (label(gauge, "gauge_mc/gauge_lamp_mc/lamp"), label(gauge, "gauge_mc/tamashii_mc")));
+        }
+        gaugeIs(.5, "lamp_1p", "not_clear");
+        gaugeIs(.92, "lamp_clear", "clear");
+        gaugeIs(1, "lamp_clear", "fever_start");
+        gaugeIs(.92, "lamp_clear", "fever_end_clear");
+        gaugeIs(.5, "lamp_1p", "not_clear");
 
         var row = clip("all 01 none", ("score_all_mc", clip("", ("score_gauge_num_mc", Number))));
         var panel = show("dani_enso_detail", clip("", ("main", clip("", ("gage1", row), ("gage2", row), ("gage3", row)))), static player =>
@@ -234,7 +246,7 @@ public sealed class NijiiroTranslatorTests
     {
         // Ten frames a label: the second song's bar is in from "2nd_start"'s place on (frame 75).
         var songs = clip("init 1st 1st_end a b c d 2nd_start e f", ("score_gauge_num_mc", Number),
-            ("score_gauge_s1_mc", clip("", ("score_gauge_num_mc", Number))));
+            ("score_gauge_s1_mc", clip("", ("score_gauge_num_mc", Number), ("score_gauge_bar_mc", clip("empty up_50 up_80 down_80 down_100 fail")))));
         var player = show("dani_enso_detail", clip("", ("main", clip("", ("gage1", clip("all 01 none", ("score_01_mc", songs)))))), static player =>
         {
             player.Publish("dan.song", n(1));
@@ -251,6 +263,9 @@ public sealed class NijiiroTranslatorTests
         Assert.NotEqual("num5", digit(""));
         for (var tick = 0; tick < 60; tick++) player.Advance(LumenInputSnapshot.Empty);
         Assert.Equal("num5", digit(""));
+        // The small bar's states follow each other without a stop: it stands in its own.
+        var small = find(player, "main/gage1/score_01_mc/score_gauge_s1_mc/score_gauge_bar_mc")!;
+        Assert.Equal(("down_100", false), (small.Label, small.Playing));
     }
 
     // Green's traced battles: 1-2 AI-Don needs one more, 2-2 both do, 2-1 has no line of its own, the last has none.
