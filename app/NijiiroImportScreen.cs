@@ -10,7 +10,7 @@ namespace Waddamburo.App.Frontends;
 
 /// <summary>
 /// The import's own screen, before the game: what it needs (the dump, the keys, the songs or not),
-/// then how it goes, then whether everything is there. The settings with it, or null when it was closed without.
+/// then how it goes, then whether everything is there. The dump is this device's, or a paired PC's (<see cref="NijiiroFromPc"/>). The settings with it, or null when it was closed without.
 /// </summary>
 internal static class NijiiroImportScreen
 {
@@ -45,6 +45,7 @@ internal static class NijiiroImportScreen
         var phone = place.Into is not null;
         var data = Path.Combine(place.Into ?? "", "Nijiiro");
         ImportSource? dump = null;
+        NijiiroFromPc? pc = null; // chosen in place of a dump here
         var installed = ArcadeSettings.Folders(place.Settings.NijiiroFolder);
         // A PC's: the library being added, else the installation there is already.
         var folder = phone ? null : place.Library ?? installed.ElementAtOrDefault(0);
@@ -67,6 +68,10 @@ internal static class NijiiroImportScreen
         string? report = null;
         ArcadeSettings? filled = null;
         OverlayPage progress = null!;
+        // Until a PC answers: how the search goes, and the code to pair one. Closes by itself then.
+        OverlayPage connecting = null!;
+        connecting = new OverlayPage(() => Strings.T("sync.pair_here"), () => [new OverlayRow(Strings.T("first_setup.import_back"), Enter: menu.Pop)],
+            Centred: true, Legend: false, Body: () => pc?.Lines() ?? []);
         (string Text, RenderColor Colour)? deleted = null; // how deleting the dump went
         var deleting = false;
         // The pickers answer on other threads.
@@ -135,6 +140,17 @@ internal static class NijiiroImportScreen
             });
         }
 
+        // This device's dump, or a paired PC's game.
+        void otherSource()
+        {
+            pc?.Dispose();
+            pc = pc is null ? new NijiiroFromPc() : null;
+            if (pc is not null)
+                menu.Push(connecting);
+        }
+
+        static string hex(byte[]? value) => value is null ? "" : Convert.ToHexString(value);
+
         // A key's row: the key there is, to be pasted or typed. (iOS asks the player before it hands over what was copied: only when they chose to paste.)
         void enter(OverlayTextField field, string name) => menu.Push(new OverlayPage(() => name,
             () =>
@@ -191,7 +207,16 @@ internal static class NijiiroImportScreen
 
         void start()
         {
-            if (phone ? dump is null : folder is null)
+            if (pc is not null)
+            {
+                if (pc.Found is null)
+                    fail(Strings.T("import.need_pc"));
+                else if (!screens && !songs)
+                    fail(Strings.T("import.need_part"));
+                else
+                    begin();
+            }
+            else if (phone ? dump is null : folder is null)
                 fail(Strings.T("import.need_dump"));
             else if (seen is null)
                 fail(Strings.T("import.looking"));
@@ -214,9 +239,14 @@ internal static class NijiiroImportScreen
             (ended, report, stop) = (null, null, new CancellationTokenSource());
             var token = stop.Token;
             // ponytail: one folder for the dumps without screens, so a second such one replaces the first; one each if players add several.
-            var into = !phone ? folder! : seen!.Screens ? data : data + " (songs)";
-            var work = import = new NijiiroImport(into, dump, NijiiroKeys.Parse(key.Text, chartKey.Text), screens, songs,
-                astc: phone && !application.Supports(TextureBlockFormat.Bc7) && application.Supports(TextureBlockFormat.Astc) && Bc7.ConvertsToAstc);
+            // (A PC's copy never goes into a dump the player put on an SD card.)
+            var from = pc?.Found;
+            var into = from is not null ? Path.Combine(place.Copies, phone ? "Nijiiro" : "Nijiiro from PC")
+                : !phone ? folder! : seen!.Screens ? data : data + " (songs)";
+            var keys = from?.Keys ?? NijiiroKeys.Parse(key.Text, chartKey.Text);
+            var work = import = new NijiiroImport(into, from is null ? dump : null, keys, screens, songs,
+                astc: phone && !application.Supports(TextureBlockFormat.Bc7) && application.Supports(TextureBlockFormat.Astc) && Bc7.ConvertsToAstc,
+                from is null ? null : (from.Client, from.Game));
             menu.Push(progress);
             running = Task.Run(() =>
             {
@@ -235,8 +265,8 @@ internal static class NijiiroImportScreen
                     var minutes = clock.Elapsed.ToString(@"m\:ss", CultureInfo.InvariantCulture);
                     if (problem is null)
                     {
-                        filled = Filled(place.Settings, into, screens, songs, key.Text, chartKey.Text);
-                        ended = (screens || phone ? Strings.T("import.done", work.Files, minutes) : Strings.T("import.added"), OverlayMenu.Green);
+                        filled = Filled(place.Settings, into, screens, songs, hex(keys.Datatable), hex(keys.Fumen));
+                        ended = (screens || phone || from is not null ? Strings.T("import.done", work.Files, minutes) : Strings.T("import.added"), OverlayMenu.Green);
                         return;
                     }
                     if (problem is OperationCanceledException)
@@ -249,7 +279,7 @@ internal static class NijiiroImportScreen
                     report = DeviceImport.WriteReport(string.Create(CultureInfo.InvariantCulture, $"""
                         Waddamburo {BuildInfo.Version} Nijiiro import, {started:yyyy-MM-dd HH:mm:ss zzz}, {minutes} min
                         Device: {Boot.DeviceName}, {System.Runtime.InteropServices.RuntimeInformation.OSDescription}
-                        Source: {dump?.Name ?? "a folder"} ({dump?.Size:N0} bytes); screens {screens}, songs {songs}; keys given: data {key.Text.Length == 64}, charts {chartKey.Text.Length == 64}
+                        Source: {(from is not null ? "a paired PC" : dump?.Name ?? "a folder")} ({from?.Game.Bytes ?? dump?.Size:N0} bytes); screens {screens}, songs {songs}; keys given: data {keys.Datatable is not null}, charts {keys.Fumen is not null}
                         Files in place: {work.Files:N0}
 
                         {problem}
@@ -287,7 +317,7 @@ internal static class NijiiroImportScreen
             : ended is null ? [new OverlayRow(Strings.T("import.cancel"), Enter: () => menu.Push(confirm))]
             : filled is not null ? [
                 new OverlayRow(Strings.T("import.play"), Enter: application.RequestQuit),
-                .. !deleting && dump is { Delete: not null } file
+                .. !deleting && pc is null && dump is { Delete: not null } file
                     ? [new OverlayRow(Strings.T("import.delete") + (file.Size is { } size ? string.Create(CultureInfo.InvariantCulture, $" ({size / 1e9:0.0} GB)") : ""),
                         Enter: () => menu.Push(confirmDelete))] : Array.Empty<OverlayRow>(),
             ]
@@ -313,16 +343,19 @@ internal static class NijiiroImportScreen
             look(() => NijiiroImport.Look(folder));
         menu.Open(new OverlayPage(() => Strings.T("service.import_nijiiro"), () =>
         [
-            new OverlayRow(Strings.T("import.dump"), 300, () => $"{{{(phone ? dump?.Name : Path.GetFileName(folder)) ?? Strings.T("import.choose")}}}", 640,
+            .. place.Library is null ? [new OverlayRow(Strings.T("import.from"), 300, () => $"{{{Strings.T(pc is null ? "import.from.here" : "service.add_from_pc")}}}", 640,
+                Enter: otherSource, Hint: Strings.T("import.from.hint"))] : Array.Empty<OverlayRow>(),
+            pc is not null ? new OverlayRow(Strings.T("import.pc"), 300, () => $"{{{pc.Found?.Client.Device.Name ?? Strings.T("sync.looking")}}}", 640,
+                Enter: () => { if (pc.Found is null) menu.Push(connecting); }) : new OverlayRow(Strings.T("import.dump"), 300, () => $"{{{(phone ? dump?.Name : Path.GetFileName(folder)) ?? Strings.T("import.choose")}}}", 640,
                 Enter: () => { if (phone) pickArchive(source => { dump = source; look(() => NijiiroImport.Look(source)); }); else pickFolder(); },
                 Hint: Strings.T(phone ? "import.dump.hint" : "import.dump.hint_pc")),
             // The keys near the top: a phone's keyboard covers the lower two thirds.
-            .. seen?.Encrypted != false ? [new OverlayRow(Strings.T("import.key"), 300, () => keyText(key), 640, Enter: () => enter(key, Strings.T("import.key")), Hint: Strings.T("import.key.hint"))]
+            .. pc is null && seen?.Encrypted != false ? [new OverlayRow(Strings.T("import.key"), 300, () => keyText(key), 640, Enter: () => enter(key, Strings.T("import.key")), Hint: Strings.T("import.key.hint"))]
                 : Array.Empty<OverlayRow>(),
-            .. songs && seen?.Encrypted != false ? [new OverlayRow(Strings.T("import.chart_key"), 300, () => keyText(chartKey), 640, Enter: () => enter(chartKey, Strings.T("import.chart_key")), Hint: Strings.T("import.chart_key.hint"))]
+            .. pc is null && songs && seen?.Encrypted != false ? [new OverlayRow(Strings.T("import.chart_key"), 300, () => keyText(chartKey), 640, Enter: () => enter(chartKey, Strings.T("import.chart_key")), Hint: Strings.T("import.chart_key.hint"))]
                 : Array.Empty<OverlayRow>(),
             // An older release has none that can run: its songs are all there is to take.
-            .. seen?.Screens != false ? [new OverlayRow(Strings.T("import.screens"), 300, () => $"{{{Strings.T(screens ? "menu.yes" : "menu.no")}}}", 640,
+            .. pc is not null || seen?.Screens != false ? [new OverlayRow(Strings.T("import.screens"), 300, () => $"{{{Strings.T(screens ? "menu.yes" : "menu.no")}}}", 640,
                 Enter: () => screens = !screens, Hint: Strings.T("import.screens.hint"))] : Array.Empty<OverlayRow>(),
             new OverlayRow(Strings.T("import.songs"), 300, () => $"{{{Strings.T(songs ? "menu.yes" : "menu.no")}}}", 640,
                 Enter: () => songs = !songs, Hint: Strings.T("import.songs.hint")),
@@ -335,6 +368,8 @@ internal static class NijiiroImportScreen
             application.TakePointerEvents([]);
             while (answers.TryDequeue(out var answer))
                 answer();
+            if (pc?.Found is not null && ReferenceEquals(menu.Page, connecting))
+                menu.Pop();
             while (SdlApplication.TryTakePickedFolder(out var picked))
             {
                 folder = picked;
@@ -357,6 +392,7 @@ internal static class NijiiroImportScreen
         stop?.Cancel();
         running?.Wait();
         stop?.Dispose();
+        pc?.Dispose();
         return filled;
     }
 }

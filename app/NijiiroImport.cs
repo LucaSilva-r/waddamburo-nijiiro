@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Net.Sockets;
 using Waddamburo.App.Cli;
 using Waddamburo.Formats.Nut;
 using Waddamburo.Platform.Sdl.Rendering;
@@ -11,7 +12,8 @@ internal sealed class NijiiroImportException(string message, Exception? inner = 
 
 /// <summary>
 /// Takes Nijiiro from the player's own dump, whole or not at all. On a phone: out of an archive into the app's folder, the
-/// pictures turned into ASTC as they land where the GPU reads no BC7. On a PC the dump is used as it is: only looked through.
+/// pictures turned into ASTC as they land where the GPU reads no BC7. From a paired PC the same way, file by file. On a PC the
+/// dump is used as it is: only looked through.
 /// Anything missing, damaged or unreadable stops it (<see cref="NijiiroImportException"/>), and the settings stay as they were.
 /// </summary>
 /// <param name="folder">Where the data goes (a phone) or is (a PC): the folder that holds <c>Data/x64</c>, or that one itself.</param>
@@ -20,7 +22,9 @@ internal sealed class NijiiroImportException(string message, Exception? inner = 
 /// <param name="screens">What the frontend needs.</param>
 /// <param name="songs">The game's songs (with the screens, their stages too).</param>
 /// <param name="astc">Turn the pictures into ASTC.</param>
-internal sealed class NijiiroImport(string folder, ImportSource? dump, NijiiroKeys keys, bool screens, bool songs, bool astc)
+/// <param name="pc">The paired PC to copy it from, in place of an archive.</param>
+internal sealed class NijiiroImport(string folder, ImportSource? dump, NijiiroKeys keys, bool screens, bool songs, bool astc,
+    (SyncClient Client, RemoteLibrary Game)? pc = null)
 {
     private static readonly string[] Folders = ["animation", "datatable", "font", "fumen", "lumen", "model", "script", "sound", "textures"];
 
@@ -40,6 +44,7 @@ internal sealed class NijiiroImport(string folder, ImportSource? dump, NijiiroKe
     private static readonly string[] RequiredSongs = ["datatable", "fumen", "sound/song_*.nus3bank"];
 
     private DumpImport? _reading;
+    private volatile bool _copying; // from a PC
     private readonly ImportProgress _progress = new();
 
     /// <summary>Files in place.</summary>
@@ -48,9 +53,9 @@ internal sealed class NijiiroImport(string folder, ImportSource? dump, NijiiroKe
     /// <summary>How it goes, for the screen: the unpacking, the files left, and how long that may take.</summary>
     public IEnumerable<string> Progress()
     {
-        if (_reading is not { } reading)
+        if (_reading is null && !_copying)
             return [Strings.T("import.checking")];
-        var unpacking = Strings.T("import.unpacking", reading.Progress);
+        var unpacking = _reading is { } reading ? Strings.T("import.unpacking", reading.Progress) : Strings.T("import.copying", pc?.Client.Device.Name);
         return _progress.Total == 0 ? [unpacking] : // an update package lists nothing
         [
             unpacking,
@@ -177,9 +182,9 @@ internal sealed class NijiiroImport(string folder, ImportSource? dump, NijiiroKe
         string root;
         try
         {
-            root = dump is null ? found() : read(dump, landed, stop.Token);
+            root = pc is { } from ? copy(from.Client, from.Game, landed, stop.Token) : dump is null ? found() : read(dump, landed, stop.Token);
         }
-        catch (OperationCanceledException) when (failure is not null)
+        catch (Exception) when (failure is not null)
         {
             root = "";
         }
@@ -199,17 +204,14 @@ internal sealed class NijiiroImport(string folder, ImportSource? dump, NijiiroKe
         requireWhole(root);
         if (songs)
             requireChartKey(root);
-        if (dump is not null)
+        if (dump is not null || pc is not null)
             ImportMark.Finish(folder, screens, songs);
     }
 
     // Out of the archive, into the app's folder.
     private string read(ImportSource source, BlockingCollection<string> landed, CancellationToken token)
     {
-        var mark = ImportMark.Source(folder);
-        var from = string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{source.Name}|{source.Size}");
         List<(string Path, long Size)> wanted;
-        // Before anything is written, or an earlier import given up for this one.
         try
         {
             using var listing = source.Open();
@@ -225,6 +227,70 @@ internal sealed class NijiiroImport(string folder, ImportSource? dump, NijiiroKe
         {
             throw new NijiiroImportException(Strings.T("import.damaged", source.Name), exception);
         }
+        makeRoom(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{source.Name}|{source.Size}"), wanted);
+        var root = Path.Combine(folder, "Data", "x64");
+        var land = landing(root, landed, token);
+        var import = _reading = new DumpImport(folder, entry => Match(entry, screens, songs))
+        {
+            Kept = static (path, _) => converted(path),
+            Landed = land,
+        };
+        try
+        {
+            using var stream = source.Open();
+            import.Import(stream, token);
+        }
+        catch (Exception exception) when (unreadable(exception))
+        {
+            throw new NijiiroImportException(Strings.T("import.damaged", import.Current?.Entry ?? source.Name), exception);
+        }
+        if (import.Files == 0)
+            throw new NijiiroImportException(Strings.T("import.no_data"));
+        return root;
+    }
+
+    // From a paired PC, into the same place. What an earlier try left there stays.
+    private string copy(SyncClient client, RemoteLibrary game, BlockingCollection<string> landed, CancellationToken token)
+    {
+        try
+        {
+            var files = client.FilesAsync(game, folder, token).GetAwaiter().GetResult();
+            var wanted = files.Where(file => Match(file.Path, screens, songs) == file.Path).ToList();
+            if (wanted.Count == 0)
+                throw new NijiiroImportException(Strings.T("import.no_data"));
+            // By all it has, so that the songs can be added later to the screens copied now.
+            makeRoom(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{game.Id}|{files.Sum(static file => file.Size)}"),
+                [.. wanted.Select(static file => (file.Path, file.Size))]);
+            var root = Path.Combine(folder, "Data", "x64");
+            var land = landing(root, landed, token);
+            _copying = true;
+            var missing = new List<(string Path, long Size, long Time)>();
+            // What the keys are tried on first.
+            foreach (var file in wanted.OrderBy(static file => file.Path.StartsWith("Data/x64/datatable/", StringComparison.Ordinal) ? 0
+                : file.Path.StartsWith("Data/x64/fumen/", StringComparison.Ordinal) ? 1 : 2))
+                if (Path.Combine(folder, file.Path) is var path && File.Exists(path) && (new FileInfo(path).Length == file.Size || converted(path)))
+                    land(path);
+                else
+                    missing.Add(file);
+            var gate = new Lock();
+            client.CopyAsync(game, folder, missing, path =>
+            {
+                lock (gate)
+                    land(path);
+            }, token).GetAwaiter().GetResult();
+            return root;
+        }
+        catch (Exception exception) when (exception is not NijiiroImportException && !token.IsCancellationRequested
+            && exception is IOException or SocketException or InvalidDataException or OperationCanceledException)
+        {
+            throw new NijiiroImportException(Strings.T("import.pc_lost", client.Device.Name, exception.Message), exception);
+        }
+    }
+
+    // Before anything is written: an earlier import of another dump given up for this one, its files counted, the space asked for.
+    private void makeRoom(string from, List<(string Path, long Size)> wanted)
+    {
+        var mark = ImportMark.Source(folder);
         if (File.Exists(mark) && File.ReadAllText(mark) != from)
             Directory.Delete(folder, recursive: true); // our own copy of another dump
         Directory.CreateDirectory(folder);
@@ -240,39 +306,27 @@ internal sealed class NijiiroImport(string folder, ImportSource? dump, NijiiroKe
         if (free < needed)
             throw new NijiiroImportException(Strings.T("import.space", needed, free));
         File.WriteAllText(mark, from);
-        var root = Path.Combine(folder, "Data", "x64");
+    }
+
+    // A file is in its place, whole: tried, then converted or done.
+    private Action<string> landing(string root, BlockingCollection<string> landed, CancellationToken token)
+    {
         var chart = false;
-        var import = _reading = new DumpImport(folder, entry => Match(entry, screens, songs))
+        return path =>
         {
-            Kept = static (path, _) => converted(path),
-            Landed = path =>
+            // The keys are tried as soon as there is something to open, not after minutes of copying.
+            if (Path.GetFileName(path).Equals("musicinfo.bin", StringComparison.OrdinalIgnoreCase))
+                requireKey(root);
+            else if (!chart && path.Contains(Path.DirectorySeparatorChar + "fumen" + Path.DirectorySeparatorChar, StringComparison.Ordinal))
             {
-                // The keys are tried as soon as there is something to open, not after minutes of copying.
-                if (Path.GetFileName(path).Equals("musicinfo.bin", StringComparison.OrdinalIgnoreCase))
-                    requireKey(root);
-                else if (!chart && path.Contains(Path.DirectorySeparatorChar + "fumen" + Path.DirectorySeparatorChar, StringComparison.Ordinal))
-                {
-                    requireChartKey(root);
-                    chart = true;
-                }
-                if (astc && isPicture(path))
-                    landed.Add(path, token);
-                else
-                    _progress.Finish(path);
-            },
+                requireChartKey(root);
+                chart = true;
+            }
+            if (astc && isPicture(path))
+                landed.Add(path, token);
+            else
+                _progress.Finish(path);
         };
-        try
-        {
-            using var stream = source.Open();
-            import.Import(stream, token);
-        }
-        catch (Exception exception) when (unreadable(exception))
-        {
-            throw new NijiiroImportException(Strings.T("import.damaged", import.Current?.Entry ?? source.Name), exception);
-        }
-        if (import.Files == 0)
-            throw new NijiiroImportException(Strings.T("import.no_data"));
-        return root;
     }
 
     // (SharpCompress's own exceptions are internal: matched by namespace.)

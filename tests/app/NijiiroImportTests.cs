@@ -160,6 +160,74 @@ public sealed class NijiiroImportTests
         }
     }
 
+    /// <summary>
+    /// A PC's whole Nijiiro: offered only to a device that asks for games, with its keys; everything asked for is copied, and one
+    /// that is gone stops the copy. With WADDAMBURO_NIJIIRO_PC (an unpacked dump, with its keys as below): the import itself from
+    /// it, its songs too, into WADDAMBURO_NIJIIRO_INTO, then again with everything there. (Port 8381: not beside a running Waddamburo.)
+    /// </summary>
+    [Fact]
+    public async Task APcSendsItsWholeGame()
+    {
+        var before = SyncWire.Folder;
+        var folder = Directory.CreateTempSubdirectory("nijiiro-pc").FullName;
+        try
+        {
+            SyncWire.Folder = Path.Combine(folder, "sync");
+            var token = SyncWire.NewToken();
+            SyncWire.Pair(new PairedDevice(SyncWire.DeviceId, "phone", token, Serves: false));
+            var real = Environment.GetEnvironmentVariable("WADDAMBURO_NIJIIRO_PC");
+            var data = real is null ? Path.Combine(folder, "x64") : new NijiiroCatalogProvider(real).Root;
+            var keys = real is null ? new NijiiroKeys([1, .. new byte[31]], null)
+                : NijiiroKeys.Parse(Environment.GetEnvironmentVariable("WADDAMBURO_NIJIIRO_KEY"), Environment.GetEnvironmentVariable("WADDAMBURO_NIJIIRO_CHART_KEY"));
+            if (real is null)
+                foreach (var file in (string[])["datatable/musicinfo.bin", "script/attract/title.tlb", "movie/demo.wmv"])
+                {
+                    Directory.CreateDirectory(Path.GetDirectoryName(Path.Combine(data, file))!);
+                    File.WriteAllText(Path.Combine(data, file), file);
+                }
+            var game = SyncLibrary.Of(NijiiroSync.Game, "Nijiiro", ("Data/x64", data)) with { GameKeys = keys };
+            SyncServer server;
+            try { server = new SyncServer([game], "PC"); }
+            catch (System.Net.Sockets.SocketException) { return; }
+            using var _ = server;
+            var client = new SyncClient(new SyncDevice(SyncWire.DeviceId, "PC", System.Net.IPAddress.Loopback), new PairedDevice(SyncWire.DeviceId, "PC", token, Serves: true));
+            Assert.Empty(await client.LibrariesAsync());
+            var offered = (await client.NijiiroAsync())!;
+            var sent = await client.KeysAsync(offered);
+            Assert.Equal(keys.Datatable, sent.Datatable);
+            Assert.Equal(keys.Fumen, sent.Fumen);
+            if (real is not null)
+            {
+                var into = Environment.GetEnvironmentVariable("WADDAMBURO_NIJIIRO_INTO")!;
+                foreach (var songs in (bool[])[false, true, true])
+                {
+                    var clock = System.Diagnostics.Stopwatch.StartNew();
+                    var import = new NijiiroImport(into, null, sent, screens: true, songs, astc: true, (client, offered));
+                    using var said = new Timer(_ => Console.WriteLine(string.Join(" | ", import.Progress())), null, 5_000, 5_000);
+                    import.Run(CancellationToken.None);
+                    Console.WriteLine($"songs {songs}: {import.Files} files, {clock.Elapsed.TotalSeconds:F1} s");
+                    Assert.Equal((true, songs), (ImportMark.Finished(into, songs: false), ImportMark.Finished(into, songs: true)));
+                }
+                Assert.Throws<NijiiroImportException>(() => new NijiiroImport(into, null, NijiiroKeys.None, screens: true, songs: true, astc: true, (client, offered)).Run(CancellationToken.None));
+                return;
+            }
+            var copy = Path.Combine(folder, "copy");
+            var files = await client.FilesAsync(offered, copy);
+            var landed = new System.Collections.Concurrent.ConcurrentBag<string>();
+            await client.CopyAsync(offered, copy, files, landed.Add);
+            Assert.Equal(3, landed.Count);
+            Assert.All(files, file => Assert.Equal(file.Path["Data/x64/".Length..], File.ReadAllText(Path.Combine(copy, file.Path))));
+            File.Delete(Path.Combine(data, "movie/demo.wmv"));
+            await Assert.ThrowsAsync<InvalidDataException>(() => client.CopyAsync(offered, Path.Combine(folder, "again"), files, landed.Add));
+        }
+        finally
+        {
+            SyncWire.Unpair(SyncWire.DeviceId);
+            SyncWire.Folder = before;
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
     /// <summary>The estimate follows the pace, by the files' sizes; what an earlier import left done doesn't count.</summary>
     [Fact]
     public void TheTimeLeftFollowsThePace()
