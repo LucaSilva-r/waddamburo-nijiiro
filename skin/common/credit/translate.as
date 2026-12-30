@@ -5,7 +5,7 @@
     Wd.on("screen.told", function() {
         var screen = Wd.get("screen.name"), text = Wd.get("credits.freePlay") ? Nijiiro.word("credit_freeplay") : Nijiiro.word("credit_coin", Wd.get("credits.count"));
         // (At home the entry's fourth mode board stands there.)
-        _root._visible = screen != "play" && screen != "boot" && screen != "online" && !(screen == "entry" && !Wd.get("app.arcade"));
+        _root._visible = Wd.get("credits.shown") != false && screen != "play" && screen != "boot" && screen != "online" && !(screen == "entry" && !Wd.get("app.arcade"));
         if (!started) {
             started = true;
             _root.attract_credit_instance.gotoAndPlay("main"); // it slides in once

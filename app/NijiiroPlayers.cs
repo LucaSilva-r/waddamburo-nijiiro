@@ -180,6 +180,8 @@ internal sealed class NijiiroPlayers(GameShell shell, NijiiroRewards rewards) : 
     // The song being picked or played; on the results, which come after it is counted, the one just played.
     public int Stage => shell.Arcade.Home ? 1 : Math.Clamp(shell.Credit.SongsPlayed + (OnResults ? 0 : 1), 1, Stages);
 
+    public bool StageHidden => shell.HideArcadeHud;
+
     /// <summary>The cabinet's card reader (home has one that never reads).</summary>
     public NijiiroCardTouch Reader { get; } = new();
 

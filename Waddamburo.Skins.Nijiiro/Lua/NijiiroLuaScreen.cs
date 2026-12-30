@@ -884,6 +884,7 @@ public sealed partial class NijiiroLuaScreen : INijiiroScreen
     /// </summary>
     private string? playerText(string key) => key switch
     {
+        "attract_numberofstage" or "attract_numberofsong" when _players?.StageHidden == true => "",
         "attract_numberofstage" => word("attract_numberofstage_pre", _players?.Stages ?? 1),
         "attract_numberofsong" => word("attract_numberofsong_pre", _players?.Stage ?? 1),
         // The results bar starts immediately after the soul icon, leaving no target column.
@@ -914,6 +915,9 @@ public sealed partial class NijiiroLuaScreen : INijiiroScreen
         if (wordlist && text.Length > 0)
         {
             _written.Add(text);
+            // The counter's own movie goes whole, its pill too; on another movie the words alone.
+            if (text == "attract_numberofsong" && _players?.StageHidden == true && player.Name.Contains("number_of_songs", StringComparison.Ordinal))
+                player.Hidden = true;
             if ((playerText(text) ?? NijiiroEnsoResult.TitleOf(text)) is { } own) text = own;
             else if (_catalog.Wordlist.TryGetValue(text, out var localized)) text = localized;
             else if (_danResult is not null && text.StartsWith("song_", StringComparison.Ordinal)

@@ -220,6 +220,9 @@ public interface INijiiroPlayerData
     /// <summary>The song being picked now (1-based).</summary>
     int Stage { get; }
 
+    /// <summary>The song number doesn't show (home without the arcade HUD).</summary>
+    bool StageHidden => false;
+
     bool TwoPlayers => false;
     /// <summary>The cabinet's card reader; null at home.</summary>
     NijiiroCardTouch? Card => null;
