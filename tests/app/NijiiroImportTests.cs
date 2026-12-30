@@ -196,6 +196,10 @@ public sealed class NijiiroImportTests
             var sent = await client.KeysAsync(offered);
             Assert.Equal(keys.Datatable, sent.Datatable);
             Assert.Equal(keys.Fumen, sent.Fumen);
+            // An older receiver's question.
+            using (var rsa = System.Security.Cryptography.RSA.Create(2048))
+            using (var line = await SyncWire.ConnectAsync(System.Net.IPAddress.Loopback, SyncWire.SyncPort, default))
+                Assert.Equal(keys.Datatable, NijiiroSync.UnwrapKeys(rsa, await SyncWire.AskAsync(line.GetStream(), default, token, "nijiiro-config", offered.Id, NijiiroSync.PublicKey(rsa))).Datatable);
             if (real is not null)
             {
                 var into = Environment.GetEnvironmentVariable("WADDAMBURO_NIJIIRO_INTO")!;

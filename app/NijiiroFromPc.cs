@@ -59,8 +59,9 @@ internal sealed class NijiiroFromPc : IDisposable
                         : Strings.T(SyncWire.Addresses().Count == 0 ? "transfer.receive.offline"
                             : SyncWire.Paired().Any(static device => device.Serves) ? "sync.not_found" : "import.pc_unpaired");
                 }
-                catch (Exception exception) when (exception is IOException or SocketException or InvalidDataException || exception is OperationCanceledException && !token.IsCancellationRequested)
+                catch (Exception exception) when (!token.IsCancellationRequested) // whatever it is: said here, or the page waits for ever
                 {
+                    Console.Error.WriteLine($"No Nijiiro from a PC: {exception}");
                     _said = Strings.T("transfer.failed", exception.Message);
                 }
                 await Task.Delay(2000, token).ConfigureAwait(false);
