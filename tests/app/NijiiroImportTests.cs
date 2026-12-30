@@ -247,6 +247,16 @@ public sealed class NijiiroImportTests
         var left = progress.Left(30 * System.Diagnostics.Stopwatch.Frequency); // 100 of 300 in 30 s
         Assert.Equal(60, left!.Value.TotalSeconds, 1);
         Assert.Equal((2, 4, 300), (progress.Done, progress.Total, progress.Cost));
+        // Many small files first say little about the large ones: 1,000 charts in 20 s, as many MB of music to go.
+        progress = new ImportProgress();
+        for (var i = 0; i < 1000; i++)
+            progress.Expect($"{i}.bin", 1000);
+        for (var i = 0; i < 100; i++)
+            progress.Expect($"{i}.nus3bank", 10_000_000);
+        Assert.Null(progress.Left(0));
+        for (var i = 0; i < 1000; i++)
+            progress.Finish($"{i}.bin");
+        Assert.InRange(progress.Left(20 * System.Diagnostics.Stopwatch.Frequency)!.Value.TotalSeconds, 40, 120);
     }
 
     /// <summary>
