@@ -69,6 +69,8 @@ public sealed class NijiiroImportTests
         Assert.Null(NijiiroImportScreen.CopiedKey(key[1..]));
         Assert.Null(NijiiroImportScreen.CopiedKey(key[1..] + "g"));
         Assert.Null(NijiiroImportScreen.CopiedKey(""));
+        // Shown whole, in parts one can compare.
+        Assert.Equal(Enumerable.Repeat("0aF90aF9 0aF90aF9 0aF90aF9 0aF90aF9", 2), NijiiroImportScreen.KeyLines(key));
     }
 
     [Fact]

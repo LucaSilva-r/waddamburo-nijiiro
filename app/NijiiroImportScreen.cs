@@ -33,6 +33,10 @@ internal static class NijiiroImportScreen
     public static string? CopiedKey(string clipboard) =>
         string.Concat(clipboard.Where(static c => !char.IsWhiteSpace(c))) is { Length: 64 } copied && copied.All(char.IsAsciiHexDigit) ? copied : null;
 
+    /// <summary>A key as its page shows it, to compare with the player's own: two lines, in eights.</summary>
+    public static string[] KeyLines(string key) =>
+        [.. key.Chunk(32).Select(static line => string.Join(' ', line.Chunk(8).Select(static part => new string(part))))];
+
     public static ArcadeSettings? Run(ImportPlace place)
     {
         var (application, fonts) = SetupScreen.OpenWindow();
@@ -52,7 +56,8 @@ internal static class NijiiroImportScreen
         key.Set(place.Settings.NijiiroDatatableKey);
         chartKey.Set(place.Settings.NijiiroFumenKey);
         OverlayTextField? typing = null;
-        var before = ""; // what the field typed in held
+        var typed = ""; // its name
+        var before = ""; // what it held
         var keyboardUp = false; // the screen keyboard has come up for it
 
         NijiiroImport? import = null;
@@ -122,14 +127,16 @@ internal static class NijiiroImportScreen
             });
         }
 
-        // A key's row: pasted, or typed. (iOS asks the player before it hands over what was copied: only when they chose to paste.)
+        // A key's row: the key there is, to be pasted or typed. (iOS asks the player before it hands over what was copied: only when they chose to paste.)
         void enter(OverlayTextField field, string name) => menu.Push(new OverlayPage(() => name,
             () =>
             [
-                new OverlayRow(Strings.T("import.paste"), Enter: () => { menu.Pop(); paste(field); }),
-                new OverlayRow(Strings.T("import.type"), Enter: () => { menu.Pop(); type(field); }),
+                new OverlayRow(Strings.T("import.paste"), Enter: () => paste(field)),
+                new OverlayRow(Strings.T("import.type"), Enter: () => { menu.Pop(); type(field, name); }),
                 new OverlayRow(Strings.T("first_setup.import_back"), Enter: menu.Pop),
-            ], Centred: true, Legend: false));
+            ], Centred: true, Legend: false, Body: () => field.Text.Length == 0 ? [(Strings.T("import.no_key_yet"), OverlayMenu.White)]
+                : field.Text.Length == 64 ? [.. KeyLines(field.Text).Select(static line => (line, OverlayMenu.Green))]
+                : [.. KeyLines(field.Text).Select(static line => (line, OverlayMenu.Yellow)), ($"{field.Text.Length}/64", OverlayMenu.Yellow)]));
 
         void paste(OverlayTextField field)
         {
@@ -139,9 +146,9 @@ internal static class NijiiroImportScreen
                 fail(Strings.T("import.nothing_copied"));
         }
 
-        void type(OverlayTextField field)
+        void type(OverlayTextField field, string name)
         {
-            (typing, before, keyboardUp) = (field, field.Text, false);
+            (typing, typed, before, keyboardUp) = (field, name, field.Text, false);
             if (field.Text.Length == 64)
                 field.Set(""); // another key in its place
             application.TakeTypedText();
@@ -150,10 +157,13 @@ internal static class NijiiroImportScreen
 
         void endTyping()
         {
-            if (typing is { Text.Length: 0 } field)
-                field.Set(before); // nothing typed: as it was
+            var field = typing!;
             typing = null;
             application.StopTextInput();
+            if (field.Text.Length == 0)
+                field.Set(before); // nothing typed: as it was
+            else
+                enter(field, typed); // the key typed, in full
         }
 
         string keyText(OverlayTextField field) => typing == field ? $"{field.Shown(typing: true)}"
