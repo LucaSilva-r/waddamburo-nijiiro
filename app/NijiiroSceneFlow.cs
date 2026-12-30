@@ -385,7 +385,7 @@ internal sealed partial class NijiiroSceneFlow : FlowScene
 
     private void openInstallation()
     {
-        _installation ??= NijiiroInstallation.Open(Shell);
+        _installation ??= Shell.WhileLoading(() => NijiiroInstallation.Open(Shell));
         _players.Catalog = _installation?.Catalog;
     }
 
