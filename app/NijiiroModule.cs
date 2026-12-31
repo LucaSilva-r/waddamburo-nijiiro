@@ -32,6 +32,7 @@ internal sealed class NijiiroModule : FrontendModule
         Waiwai: false, AiBattle: false, Rewards: false, ScriptedScreens: true) 
     {
         CornerButtons = false,
+        NoteScores = true,
         // It has no runners and no Waiwai.
         LayoutRules = new(PlayerLayouts.Nijiiro, FourThree, ~(GameplayVisual.Runners | GameplayVisual.CutIns)),
     };
