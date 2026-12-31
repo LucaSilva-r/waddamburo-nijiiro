@@ -63,7 +63,7 @@ public sealed partial class NijiiroLuaScreen : INijiiroScreen
         NijiiroCatalogData? catalog = null,
         NijiiroEnsoResult? ensoResult = null,
         INijiiroPlayerData? players = null,
-        IReadOnlyList<DanCourseStatus>? courses = null,
+        IReadOnlyList<DanCourseStatus?>? courses = null,
         IReadOnlyDictionary<string, int>? passes = null, DanCourseResult? danResult = null, int? danBefore = null,
         IReadOnlyList<NijiiroEnsoResult>? aiPlays = null)
     {

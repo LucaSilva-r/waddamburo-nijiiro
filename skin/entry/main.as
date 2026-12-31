@@ -22,7 +22,7 @@ var LOOK = {
     ai: {art: "ai", one: true}, enso: {art: "enso"}, dani: {art: "dani", one: true}, online: {art: "aprilfool", pair: "event1"},
     quick: {art: "enso", pair: "namco"}, host: {art: "collabo025", pair: "shop"}, find: {art: "ai", pair: "favorite"},
     code: {art: "collabo026", pair: "custom"}, taikonline: {art: "dani", pair: "variety"},
-    room: {art: "ai", pair: "sort_select"}, refresh: {art: "aprilfool", pair: "none"}, back: {art: "collabo025", pair: "none"}
+    room: {art: "ai", pair: "sort_select"}, series: {art: "dani", one: true}, refresh: {art: "aprilfool", pair: "none"}, back: {art: "collabo025", pair: "none"}
 };
 var FOCUS = {ai: "focus_ai_loop", enso: "focus_enso_loop", dani: "focus_danidojo_loop"};
 
@@ -55,9 +55,10 @@ var state = "start";
 var ticks = 0;
 var held = [0, 0];
 var wins = [];
-var level = "modes"; // whose boards: modes, online (its choices), rooms (the public ones), none (the lobby movie has the screen)
+var level = "modes"; // whose boards: modes, dojo (the dan series), online (its choices), rooms (the public ones), none (the lobby movie has the screen)
+var dojo = false; // the dan dojo's board is open: its series' boards are next
 var last = {}; // the board left on each level
-var rooms = {}; // by its board's name: at (its place in the engine's list), title, info
+var rooms = {}; // by its board's name (a room's or a dan series'): at (its place in the engine's list), title, info, look
 var listed; // what the rooms' boards show
 var inputAt = BOARDS_INPUT;
 var onStand = [false, false];
@@ -287,6 +288,7 @@ function tickWindow(w) {
 
 function openSeats() {
     enter("seats");
+    dojo = false;
     Wd.request("entry.music", "bgm_entry_v12a/nameentry_loop");
     for (var p = 0; p < 2; p++) {
         dressed[p] = false;
@@ -358,7 +360,7 @@ function middleClip() { return boardAt(arcade ? MIDDLE : wrap(cur - base + MIDDL
 function boardAt(k) { return root.mode_select_instance.mode_select_list_instance["kanban_" + ORDER[k]]; }
 // Online play is this screen with other boards; its engine side says where it is (lobby.*).
 function levelNow() {
-    if (Wd.get("lobby.page") == undefined) return "modes";
+    if (Wd.get("lobby.page") == undefined) return dojo ? "dojo" : "modes";
     var under = Wd.get("lobby.under");
     return under == "home" ? "online" : under == "rooms" ? "rooms" : "none";
 }
@@ -381,10 +383,21 @@ function readModes() {
             var id = "room " + name + " " + host;
             var info = host == undefined ? "" : fill("room_host", host);
             if (Wd.get("rooms.locked", k) == true) info += "\n" + Wd.word("room_locked");
-            rooms[id] = {at: k, title: name, info: info};
+            rooms[id] = {at: k, title: name, info: info, look: "room"};
             modes.push(id);
         }
         modes.push("refresh", "code", "back");
+    } else if (level == "dojo") {
+        rooms = {};
+        for (var s = 0; s < Wd.get("dan.series.count"); s++) {
+            var all = Wd.get("dan.series.courses", s);
+            var can = Wd.get("dan.series.playable", s);
+            rooms["series " + s] = {at: s, title: Wd.get("dan.series.name", s), look: "series",
+                info: fill("dojo_courses", all) + (can < all ? "\n" + fill("dojo_playable", can) : "")};
+            modes.push("series " + s);
+        }
+        modes.push("back");
+        if (kept == undefined) kept = "series " + Wd.get("dan.series.current");
     } else {
         if (Wd.get("entry.battle") == true) modes.push("ai");
         modes.push("enso");
@@ -409,14 +422,17 @@ function dressBoard(k, mode) {
     if (mode == undefined) return;
     var b = clip.board_main_instance;
     var room = rooms[mode];
-    var look = LOOK[room == undefined ? mode : "room"];
+    var look = LOOK[room == undefined ? mode : room.look];
     showLook(b.board_bg_top_instance, look.art);
     showLook(b.board_bg_center_instance, look.art);
     showLook(b.board_bg_bottom_instance, look.art);
     showLook(b.text_title_instance, look.art);
     b.board_chara_l_instance.gotoAndStop(look.art);
     b.board_chara_r_instance.gotoAndStop(look.art);
-    b.board_chara_r_instance.chara_year_instance.text_year.text = Wd.word("mode_select_dani_sub");
+    // The dojo's board has its year on it; a series', its own.
+    var year = look != LOOK.series ? Wd.word("mode_select_dani_sub") : room.title.indexOf("20") < 0 ? undefined : room.title.substr(room.title.indexOf("20"), 4);
+    b.board_chara_r_instance.chara_year_instance._visible = year != undefined;
+    b.board_chara_r_instance.chara_year_instance.text_year.text = year;
     // The folders' characters stand in two clips of the board's this script has no other use for.
     var own = look.pair == undefined;
     b.board_chara_l_instance._visible = b.board_chara_r_instance._visible = own;
@@ -469,7 +485,7 @@ function stepUp(p) {
 }
 // Online the other drum is the room's other player: they come and go.
 function watchPartner() {
-    if (level == "modes") return;
+    if (level == "modes" || level == "dojo") return;
     for (var p = 0; p < 2; p++) {
         if (joined(p) == onStand[p]) continue;
         if (joined(p)) {
@@ -508,7 +524,8 @@ function openBoards(input) {
 // These boards go, and another level's take their place.
 function swapBoards() {
     last[level] = modes[cur];
-    if (level != "modes") last.modes = "online"; // (this screen may have opened on online play)
+    if (level == "dojo") last = {modes: "dani"}; // (it opens on the series played last)
+    else if (level != "modes") last.modes = "online"; // (this screen may have opened on online play)
     level = levelNow();
     if (state == "boards") boardsAway();
     enter("swap");
@@ -698,6 +715,10 @@ function decide(p) {
 // The chosen board's request, of those that leave the players where they are.
 function act() {
     if (chosen == "online") return Wd.request("session.start", "online");
+    if (chosen == "dani" || level == "dojo") {
+        dojo = !dojo;
+        return true;
+    }
     if (chosen == "quick") return Wd.request("lobby.quickPlay");
     if (chosen == "host") return Wd.request("room.host");
     if (chosen == "find" || chosen == "refresh") return Wd.request("rooms.show", true);
@@ -706,7 +727,7 @@ function act() {
     if (chosen == "back") return Wd.request("lobby.back");
     return Wd.request("room.join", rooms[chosen].at);
 }
-function stays(mode) { return level != "modes" || mode == "online"; }
+function stays(mode) { return level == "modes" ? mode == "online" || mode == "dani" && Wd.get("dan.series.count") > 1 : level != "dojo"; }
 function acted() {
     if (!act()) play("ui.error");
     // The boards wait for what comes of it.
@@ -817,7 +838,8 @@ function outfitsOrGo() {
     else go();
 }
 function go() {
-    var mode = chosen == undefined ? "normal" : MODES[chosen];
+    var mode = chosen == undefined ? "normal" : level == "dojo" ? "dan" : MODES[chosen];
+    if (level == "dojo") Wd.request("dan.series.pick", rooms[chosen].at);
     if (Wd.request("session.start", mode)) return enter("gone");
     play("ui.error");
     for (var p = 0; p < 2; p++) closeWindow(wins[p]);
@@ -1714,6 +1736,10 @@ function tick() {
 Wd.on("entry.back", function() {
     if (arcade || !ready()) return;
     Wd.request("entry.consumeBack");
+    if (level == "dojo") {
+        dojo = false;
+        return play("ui.cancel");
+    }
     if (Wd.request("seat.choose")) play("ui.cancel");
 });
 

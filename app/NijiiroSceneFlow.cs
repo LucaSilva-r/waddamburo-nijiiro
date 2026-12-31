@@ -49,7 +49,7 @@ internal sealed partial class NijiiroSceneFlow : FlowScene
         : scene == FlowScenes.DaniSelect ? ScreenKind.DanSelect
         : ScreenKind.Select;
 
-    private Game.Dan.DanCourseStatus[] _courses = [];
+    private Game.Dan.DanCourseStatus?[] _courses = [];
 
     public override void Enter(SceneId scene)
     {
@@ -117,12 +117,12 @@ internal sealed partial class NijiiroSceneFlow : FlowScene
         {
             if (id == NijiiroScreenId.DaniSelect)
             {
-                Shell.Dan.Series = Shell.Dan.NijiiroSeries();
+                Shell.Dan.Series = danSeries;
                 _courses = NijiiroLuaScreen.DanBoards(Shell.Dan.Courses(Shell.Dan.Series));
                 if (_courses.Length == 0) return;
             }
-            _screen = new NijiiroLuaScreen(id, script, nijiiro.Source, nijiiro.Builder, nijiiro.Audio, nijiiro.Catalog,
-                dan is null ? played : null, players: _players,
+            _screen = new NijiiroLuaScreen(id, script, nijiiro.Source, nijiiro.Builder, nijiiro.Audio,
+                id == NijiiroScreenId.DaniSelect ? withDanSongs(nijiiro.Catalog) : nijiiro.Catalog, dan is null ? played : null, players: _players,
                 courses: id == NijiiroScreenId.DaniSelect ? _courses : null,
                 passes: id == NijiiroScreenId.DaniSelect ? Shell.Dan.Passes() : null, danResult: dan, danBefore: Shell.Dan.KeptOver,
                 aiPlays: played?.Ai is not null ? _results.AiPlays : null);
@@ -424,6 +424,18 @@ internal sealed partial class NijiiroSceneFlow : FlowScene
     private NijiiroEvent? runningEvent => Shell.Events.Current is { } running
         ? new(running.Key, running.Name, Strings.T("nijiiro.event_intro", running.EndsAt.ToLocalTime().AddSeconds(-1).ToString(_players.English ? "MMM d" : "M/d",
             System.Globalization.CultureInfo.InvariantCulture)), running.MusicIds) : null;
+
+    // The courses' songs that Nijiiro has not got, for their stars.
+    private NijiiroCatalogData withDanSongs(NijiiroCatalogData catalog)
+    {
+        var known = catalog.Songs.Select(static song => song.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var added = new List<NijiiroSongEntry>();
+        foreach (var status in _courses.OfType<Game.Dan.DanCourseStatus>().SelectMany(static course => course.Songs))
+            if (Shell.Dan.SongOf(status) is { } song && known.Add(status.Song.SongKey))
+                added.Add(new(-2 - added.Count, status.Song.SongKey, 0, [.. Enumerable.Range(0, 5)
+                    .Select(course => song.Charts.FirstOrDefault(chart => (int?)chart.Course == course)?.Level ?? 0)]));
+        return catalog with { Songs = [.. catalog.Songs, .. added] };
+    }
 
     private bool danAvailable => Shell.Dan.Ready && NijiiroScreens.Instance.DojoParts is { Count: > 0 }
         && Shell.Dan.AllSeries.Any(static series => series.Id == "green" || series.Id.StartsWith("nijiiro-20", StringComparison.Ordinal));

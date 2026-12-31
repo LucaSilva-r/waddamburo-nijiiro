@@ -41,6 +41,7 @@ internal sealed partial class NijiiroSceneFlow
         _entryMovie = null;
         _cardOn = -1;
         _toAttract = false;
+        _dojo = null;
         entry.Requests = entryRequests;
         // A cabinet's entry joins nobody by itself, but the drum that joined from Song Select.
         if (!Shell.Arcade.Home && !_joining)
@@ -132,6 +133,14 @@ internal sealed partial class NijiiroSceneFlow
                 session.TryJoin(side);
             return null;
         })
+        .Handle("dan.series.pick", arguments =>
+        {
+            if (arguments is not [{ Kind: LumenHostValueKind.Number } place] || _dojo is not { IsCompletedSuccessfully: true, Result: var dojo }
+                || dojo.ElementAtOrDefault((int)place.AsNumber()) is not { Id: { } series })
+                return "dan.series.pick takes a place in the dan.series lists";
+            _pickedSeries = series;
+            return null;
+        })
         .Handle("costume.preset", arguments =>
         {
             if (arguments is not [{ Kind: LumenHostValueKind.Number } preset, { Kind: LumenHostValueKind.Number } drum]
@@ -198,6 +207,7 @@ internal sealed partial class NijiiroSceneFlow
             tellCards(movie);
         }
         movie.Publish("entry.dan", LumenHostValue.FromBoolean(one && danAvailable));
+        tellDojo(movie);
         movie.Publish("entry.battle", LumenHostValue.FromBoolean(one && aiBattleAvailable));
         var setup = Shell.Setup is { IsOpen: true } open ? open : null;
         var columns = setup?.Columns();
@@ -239,6 +249,36 @@ internal sealed partial class NijiiroSceneFlow
                 Shell.Don?.SetLook(side, side == _cardOn && _players.Reader.Card is { } read ? _players.Dressed(read).Look
                     : _players.LookOf(side, profile));
             }
+        }
+    }
+
+    // At home the dojo has every series there is, the player's own among them; a cabinet has its year's.
+    private string? _pickedSeries;
+    private Task<(string Id, string Name, int Courses, int Playable)[]>? _dojo;
+
+    private string danSeries => Shell.Arcade.Home && _pickedSeries is { } picked && Shell.Dan.AllSeries.Any(series => series.Id == picked)
+        ? picked : Shell.Dan.NijiiroSeries();
+
+    private void tellDojo(LumenPlayer movie)
+    {
+        if (!Shell.Arcade.Home || !danAvailable)
+            return;
+        // (Matching every series against the library takes a while.)
+        _dojo ??= Task.Run(() => Shell.Dan.AllSeries.Select(series =>
+        {
+            var courses = NijiiroLuaScreen.DanBoards(Shell.Dan.Courses(series.Id)).OfType<Game.Dan.DanCourseStatus>().ToArray();
+            return (series.Id, series.Name, courses.Length, courses.Count(static course => course.Playable));
+        }).Where(static series => series.Length > 0).ToArray());
+        if (_dojo is not { IsCompletedSuccessfully: true, Result: var dojo })
+            return;
+        var current = danSeries;
+        movie.Publish("dan.series.count", LumenHostValue.FromNumber(dojo.Length));
+        movie.Publish("dan.series.current", LumenHostValue.FromNumber(Math.Max(0, Array.FindIndex(dojo, series => series.Id == current))));
+        for (var index = 0; index < dojo.Length; index++)
+        {
+            movie.PublishItem("dan.series.name", index, LumenHostValue.FromString(dojo[index].Name));
+            movie.PublishItem("dan.series.courses", index, LumenHostValue.FromNumber(dojo[index].Courses));
+            movie.PublishItem("dan.series.playable", index, LumenHostValue.FromNumber(dojo[index].Playable));
         }
     }
 

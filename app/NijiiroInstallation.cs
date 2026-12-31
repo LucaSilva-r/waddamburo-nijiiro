@@ -171,6 +171,8 @@ internal sealed class NijiiroInstallation
         }
         words["room_host"] = Strings.T("nijiiro.room_host");
         words["room_locked"] = Strings.T("nijiiro.room_locked");
+        words["dojo_courses"] = Strings.T("nijiiro.dojo_courses");
+        words["dojo_playable"] = Strings.T("nijiiro.dojo_playable");
         if (arcade.EnglishTitles != arcade.Language is not "ja")
             foreach (var (key, text) in provider.ReadWordlist(preferEnglish: arcade.EnglishTitles))
                 if (key.StartsWith("song_", StringComparison.Ordinal))

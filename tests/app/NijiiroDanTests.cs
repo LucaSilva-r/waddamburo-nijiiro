@@ -51,7 +51,7 @@ public sealed class NijiiroDanTests
     }
 
     [Fact]
-    public void GreenBoardsKeepRankOrderAndPutEarlierRanksWithExtras()
+    public void EveryRankHasItsOwnBoardAndTheOthersShareTheLast()
     {
         static DanCourseStatus board(string name)
         {
@@ -60,9 +60,11 @@ public sealed class NijiiroDanTests
             return new(new(1, name, name, [], [song, song, song]), [missing, missing, missing]);
         }
 
-        var boards = NijiiroLuaScreen.DanBoards([board("六級"), board("達人"), board("五級"), board("Bonus")]);
-        Assert.Equal(["五級", "達人", "六級", "Bonus"], boards.Select(b => b.Course.Name));
-        Assert.All(boards, b => Assert.False(b.Playable));
+        var boards = NijiiroLuaScreen.DanBoards([board("六級"), board("達人"), board("五級"), board("Bonus"), board("五級")]);
+        Assert.Equal((22, "五級", "達人"), (boards.Length, boards[0]?.Course.Name, boards[18]?.Course.Name));
+        Assert.All(boards[1..18], Assert.Null);
+        Assert.Equal(["六級", "Bonus", "五級"], boards[19..].Select(b => b?.Course.Name));
+        Assert.Equal([null, "四級"], NijiiroLuaScreen.DanBoards([board("四級")]).Select(b => b?.Course.Name));
     }
 
     [Fact]
