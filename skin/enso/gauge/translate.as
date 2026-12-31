@@ -19,7 +19,9 @@
     }
     Wd.on("screen.ready", function() {
         var course = Wd.get("play.course"), sides = _root.main_easy_2p != undefined;
-        var label = (course == "easy" || course == "normal" ? course : "hard") + (sides && Wd.get("play.lane") == 1 ? "_2p" : "_1p");
+        // "_2p_b": the second player's colours in the upper lane's place, for one player on the right drum.
+        var side = !sides ? "_1p" : Wd.get("play.lane") == 1 ? "_2p" : Wd.get("play.lanes") != 2 && Wd.get("player.side") == 1 ? "_2p_b" : "_1p";
+        var label = (course == "easy" || course == "normal" ? course : "hard") + side;
         if (sides) _root.gotoAndPlay(label);
         else _root.gotoAndStop(label);
         bar = _root["main_" + label];

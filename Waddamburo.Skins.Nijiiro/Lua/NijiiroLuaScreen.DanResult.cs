@@ -21,12 +21,12 @@ public sealed partial class NijiiroLuaScreen
 
     // before: the player's best pass of the course until this one was kept; null: it was not (a guest's, an autoplay's).
     // worn: the dan on the player's name plate, as the game numbers it (0 or less: none shown).
-    internal static void InstallDanResult(LuaTable g, DanCourseResult result, int? before, int worn = 0)
+    internal static void InstallDanResult(LuaTable g, DanCourseResult result, int? before, int worn = 0, bool rightDrum = false)
     {
         var course = result.Course;
         var rank = course.Rank is >= 6 and <= 24 ? course.Rank - 5 : Extra;
         g["Cabinet"].Table!["DaniInfo"] = fn("DaniInfo", c => c.Return(table(("is_hiddens", list(false, false, false)))));
-        g["g_joinSide_"] = 1;
+        g["g_joinSide_"] = rightDrum ? 2 : 1;
         g["g_odaiDani_"] = rank;
         // A first pass moves the plate's badge up to this course. ponytail: the badge the site gives may be another
         // series'; it is back on the next screen.

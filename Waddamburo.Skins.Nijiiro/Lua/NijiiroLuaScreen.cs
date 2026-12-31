@@ -84,8 +84,10 @@ public sealed partial class NijiiroLuaScreen : INijiiroScreen
         _lua.ModuleLoader = name => source.Script(name.Replace('.', '/'));
         // These scripts never ask (LuaPrepareFinish) for their movie to start.
         _lumenPlaying = scriptRelativePath is "attract/notice" or "attract/copyright" or "attract/caution" or "ai_tutorial/ai_tutorial";
-        _entryPlayers = [makePlayData(), makePlayData()];
-        // A solo drum occupies script slot zero. A second guest has a seat even without a profile.
+        // One player on the right drum is in both places, as after the scripts' own CopySingle2PTo1P.
+        var first = makePlayData();
+        _entryPlayers = [first, _players?.RightSolo == true ? first : makePlayData()];
+        // A second guest has a seat even without a profile.
         if (id != NijiiroScreenId.Title)
             for (var side = 0; side < 2; side++)
                 if (side == 0 || _players?.TwoPlayers == true)
@@ -102,7 +104,7 @@ public sealed partial class NijiiroLuaScreen : INijiiroScreen
             InstallDan(_lua.Globals, _entryPlayers[0]["user_data"].Table!["daniRecordInfo"].Table!, courses, _catalog, passes);
         _danResult = danResult;
         if (danResult is not null)
-            InstallDanResult(_lua.Globals, danResult, danBefore, NijiiroGameplaySkin.DanNumber(_players?.Profile(0)));
+            InstallDanResult(_lua.Globals, danResult, danBefore, NijiiroGameplaySkin.DanNumber(_players?.Profile(0)), _players?.RightSolo == true);
         else if (id == NijiiroScreenId.Result)
             InstallResultGlobals(_lua.Globals, _players, ensoResult ?? new NijiiroEnsoResult("10tai", 3, 500_000, 200, 20, 5, 120, 15, 42, true));
 
@@ -389,7 +391,7 @@ public sealed partial class NijiiroLuaScreen : INijiiroScreen
             data["title_base_id"] = plate;
             _players?.Wear((int)c[0].Number, id, title, plate);
         }
-        int entered() => _entryPlayers.Count(p => p["user_type"].Number != 0);
+        int entered() => _entryPlayers.Distinct().Count(p => p["user_type"].Number != 0);
 
         g["PlayDataManager"] = stub("PlayDataManager", 0,
             ("GetUserType", fn("GetUserType", c => c.Return(player(c)["user_type"]))),
@@ -432,7 +434,7 @@ public sealed partial class NijiiroLuaScreen : INijiiroScreen
             ("GetDaniRecordInfo", fn("GetDaniRecordInfo", c => c.Return(player(c)["user_data"].Table!["daniRecordInfo"]))),
             ("SetDaniRecordInfo", fn("SetDaniRecordInfo", static _ => { })), // (the script changed the table itself)
             ("GetPlayMode", constant(g["GameMode"].Table![_aiBattle ? "kAI" : "kEnso"])),
-            // A solo player sits in the first slot already.
+            // (Done from the start: see _entryPlayers.)
             ("CopySingle2PTo1P", fn("CopySingle2PTo1P", static _ => { })),
             ("GetOriginalEnsoModeSetting", fn("GetOriginalEnsoModeSetting", c => c.Return(ensoSetting((int)c.OptNumber(0, 0) is 1 ? 1 : 0)))));
     }
@@ -478,7 +480,7 @@ public sealed partial class NijiiroLuaScreen : INijiiroScreen
 
     private void installSongs(LuaTable g)
     {
-        g["is_joinPlayer"] = list(true, _players?.TwoPlayers == true);
+        g["is_joinPlayer"] = list(_players?.RightSolo != true, _players is { TwoPlayers: true } or { RightSolo: true });
         g["globalSeasonId"] = 4;
         g["DefaultTokenSeason"] = enumeration("kSpring", "kSummer", "kAutumn", "kWinter");
         g["MusicInfo"] = table(("create", fn("create", c =>
@@ -496,7 +498,7 @@ public sealed partial class NijiiroLuaScreen : INijiiroScreen
     {
         var second = r.Second;
         LuaTable pair(Func<NijiiroEnsoResult, int> read) => list(read(r), second is null ? 0 : read(second));
-        g["g_entryType"] = second is null ? 0 : 2;
+        g["g_entryType"] = second is not null ? 2 : players?.RightSolo == true ? 1 : 0; // the left drum, the right one, both
         g["g_isFadefinish"] = false;
         foreach (var name in new[] { "g_isGameOver", "g_isTournamentMode", "g_isQRCodeImageValid" })
             g[name] = false;
@@ -689,7 +691,7 @@ public sealed partial class NijiiroLuaScreen : INijiiroScreen
         {
             if (_players is not null && _lua.Globals["user_setting_Original_data_"].Table is { } settings)
                 for (var side = 0; side < 2; side++)
-                    if (_entryPlayers[side]["user_type"].Number != 0 && settings[side + 1].Table is { } set)
+                    if (_entryPlayers[side]["user_type"].Number != 0 && !(_players.RightSolo && side == 0) && settings[side + 1].Table is { } set)
                         _players.SetOptions(side, ReadOptions(set, _players.Options(side)));
             PendingTransition = NijiiroScreenId.Enso;
             return;

@@ -32,7 +32,7 @@ internal sealed partial class NijiiroSceneFlow
             return false;
         if (Shell.Active.Id == FlowScenes.DaniSelect && _screen is { BrowsingDan: false } window)
         {
-            window.HandleInput(NijiiroInputAction.Cancel, _players.MapSide(Shell.Credit.PlayerSide));
+            window.HandleInput(NijiiroInputAction.Cancel, Shell.Credit.PlayerSide);
             return true;
         }
         return leaveScene();
@@ -111,7 +111,8 @@ internal sealed partial class NijiiroSceneFlow
             }
             Shell.Don?.SetLook(side, _players.Look(side));
             NijiiroGameplaySkin.SetNamePlate(movie, side, _players.Name(side) ?? "", _players.Title(side) ?? "", _players.TitlePlate(side),
-                NijiiroGameplaySkin.DanLabel(_players.Profile(side)), $"main/plate_{side + 1}p_instance/main");
+                NijiiroGameplaySkin.DanLabel(_players.Profile(side)), $"main/plate_{side + 1}p_instance/main",
+                alone: !_players.TwoPlayers && Shell.Credit.PartnerSide is null);
             tellRecord(movie, side);
         }
     }

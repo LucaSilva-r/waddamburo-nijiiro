@@ -62,7 +62,8 @@ internal sealed class NijiiroScreens : IScreenCompositions
         var (chosen, second) = NijiiroGameplayScene.ForSong(parts, twoPlayers ? SecondParts : null,
             song is { Source: Waddamburo.Catalog.SongSourceKind.Nijiiro, StableId: var played } ? SongParts.GetValueOrDefault(played) : null,
             RandomParts, random, exists: path => MovieFolder is null
-                || File.Exists(Path.Combine(Path.GetDirectoryName(MovieFolder)!, Path.ChangeExtension(path.Replace('\\', '/'), ".nulm"))));
+                || File.Exists(Path.Combine(Path.GetDirectoryName(MovieFolder)!, Path.ChangeExtension(path.Replace('\\', '/'), ".nulm"))),
+            rightDrum: !twoPlayers && side == 1);
         return NijiiroGameplayScene.Create(id, chosen, second);
     }
 

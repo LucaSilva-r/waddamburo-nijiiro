@@ -24,7 +24,8 @@ public sealed class NijiiroGameplaySkin : IGameplaySkin
     /// <param name="dan">Their dan badge (<see cref="DanLabel(Waddamburo.Game.Scores.ScoreProfile?)"/>); null = none.</param>
     /// <param name="main">The plate's main clip, where the movie is part of another.</param>
     /// <param name="seated">False for an entry not yet at a drum: no drum mark.</param>
-    public static void SetNamePlate(LumenPlayer board, int side, string name, string title, int plate, string? dan, string main = "main", bool seated = true)
+    /// <param name="alone">The only player: the mark is the drum's colour with "1P" on either drum, as the game's scripts have it.</param>
+    public static void SetNamePlate(LumenPlayer board, int side, string name, string title, int plate, string? dan, string main = "main", bool seated = true, bool alone = false)
     {
         var drum = side == 1 ? "2p" : "1p";
         var titled = !string.IsNullOrWhiteSpace(title);
@@ -37,7 +38,7 @@ public sealed class NijiiroGameplaySkin : IGameplaySkin
             board.TryGotoLabel(main + "/dani", "clear", play: false);
             board.TryGotoLabel(main + "/dani/dani_clear_instance", dan, play: false);
         }
-        board.TryGotoLabel(main + "/plate_player_no", drum, play: false);
+        board.TryGotoLabel(main + "/plate_player_no", alone ? "1p" : drum, play: false);
         board.TryGotoLabel(main + "/title_instance", NijiiroLaneMovies.TitleLabel(plate), play: false);
         board.SetInstanceHidden(main + "/plate_player_no", !seated);
         board.SetInstanceHidden(main + "/title_instance", !titled);
@@ -336,7 +337,7 @@ internal sealed class NijiiroLaneMovies : ILaneMovies
 
     private const string NoteWords = "onp_base/onp0/moji";
     private static readonly string[] DrumLights = ["left_don", "right_don", "left_katsu", "right_katsu"];
-    private static readonly string[] GaugeFires = [.. new[] { "easy", "normal", "hard" }.SelectMany(static line => new[] { $"main_{line}_1p/fire", $"main_{line}_2p/fire" })];
+    private static readonly string[] GaugeFires = [.. new[] { "easy", "normal", "hard" }.SelectMany(static line => new[] { $"main_{line}_1p/fire", $"main_{line}_2p/fire", $"main_{line}_2p_b/fire" })];
 
     /// <summary>The player's hidden effects that share a movie with something that stays.</summary>
     public void SetHiddenVisuals(GameplayVisual hidden)
@@ -377,12 +378,8 @@ internal sealed class NijiiroLaneMovies : ILaneMovies
                 _namePlate.SetInstanceText("main/text_name", _wordlist?.GetValueOrDefault("ai_result_rival_name_default") ?? "AIどん");
             }
             else
-            {
-                // A lone right-drum player is shown as 1P, as on Song Select (the game's entry makes them 1P).
-                var shown = twoPlayers ? side : 0;
-                NijiiroGameplaySkin.SetNamePlate(_namePlate, shown, TaikoGuest.Profiles[side] is null && _wordlist?.GetValueOrDefault($"name_entry_default_name_0{shown + 1}")
-                    is { Length: > 0 } name ? name : TaikoGuest.Name(side), TaikoGuest.Title(side), TaikoGuest.TitlePlate(side), NijiiroGameplaySkin.DanLabel(TaikoGuest.Profiles[side]));
-            }
+                NijiiroGameplaySkin.SetNamePlate(_namePlate, side, TaikoGuest.Profiles[side] is null && _wordlist?.GetValueOrDefault($"name_entry_default_name_0{side + 1}")
+                    is { Length: > 0 } name ? name : TaikoGuest.Name(side), TaikoGuest.Title(side), TaikoGuest.TitlePlate(side), NijiiroGameplaySkin.DanLabel(TaikoGuest.Profiles[side]), alone: !twoPlayers);
         _steps = NijiiroGameplaySkin.ComboSteps(course);
     }
 

@@ -972,7 +972,7 @@ class NijiiroList {
     function draw() {
         var folder = this.centre().folder;
         this.random = [[], [], []];
-        var side = this.root.drum == 2 ? 1 : 0;
+        var side = this.root.hitter();
         var seat = this.root.playerAt(side);
         var course = Wd.get("player.recordCourse", side + 1);
         for (var i = 0; i < this.entries.length; i++) {
@@ -1096,7 +1096,7 @@ class NijiiroSort {
     }
 
     function start() {
-        this.seat = this.root.playerAt(this.root.drum == 2 ? 1 : 0);
+        this.seat = this.root.playerAt(this.root.hitter());
         if (this.picks == undefined) {
             // What the account chose last, on any day; before a choice, the course and stars played last.
             var last = Wd.get("stars.choice", this.seat + 1);
@@ -1457,9 +1457,9 @@ class NijiiroCourses {
 
     // The helping hand on Easy: for one player, whose other drum isn't the song skip.
     function dressHelp() {
-        var p = this.root.playerAt(0);
+        var p = this.root.hitter();
         var support = this.board.instance_board_1.main.support;
-        var on = this.root.playerAt(1) < 0 && Wd.get("song.helpingHand") == true && Wd.get("player.songSkip", p + 1) != true;
+        var on = this.root.alone() && Wd.get("song.helpingHand") == true && Wd.get("player.songSkip", p + 1) != true;
         support.gotoAndStop(on ? "support" : "none");
         if (!on) return;
         support.papamama.gotoAndStop(Wd.get("app.language") == "ja" ? "jpn" : "en_us");
@@ -1476,8 +1476,8 @@ class NijiiroCourses {
         var panel = this.board["panel_frame_" + n];
         cursor._visible = frame._visible = panel._visible = this.root.playerAt(side) >= 0 && this.turner != side
             && (this.remote(side) ? this.here : this.charts == undefined || !this.done[side] || Math.floor(this.chosen[side] / PAGE) == this.page); // (decided on another page)
-        cursor.gotoAndStop((this.root.playerAt(1) >= 0 && this.at[0] == this.at[1] && (this.here || this.root.partner() < 0) ? "pos_" : "pos_center_") + (place + 1));
-        cursor.cursor.player_icon.gotoAndStop(n + "p");
+        cursor.gotoAndStop((!this.root.alone() && this.at[0] == this.at[1] && (this.here || this.root.partner() < 0) ? "pos_" : "pos_center_") + (place + 1));
+        cursor.cursor.player_icon.gotoAndStop(this.root.alone() ? "1p" : n + "p"); // (one player is 1P on either drum, in the drum's colour)
         panel.gotoAndStop(place == 0 ? "back" : place == 1 ? "option" : "none");
         frame.gotoAndStop(place > 1 ? "pos_" + (place - 1) : "none");
     }
@@ -1570,7 +1570,7 @@ class NijiiroCourses {
     function remote(side) { return this.root.partner() == side; }
 
     // The side of who plays here (of two, the first who hasn't chosen).
-    function mine() { return this.root.partner() >= 0 ? 1 - this.root.partner() : this.done[0] ? 1 : 0; }
+    function mine() { return this.root.partner() >= 0 ? 1 - this.root.partner() : this.done[0] || this.root.playerAt(0) < 0 ? 1 : 0; }
 
     function tell() {
         var side = this.mine();
@@ -1758,7 +1758,7 @@ class NijiiroCourses {
     }
 
     function starting() {
-        if (this.ticks == 0 && !still(this.board["instance_mark_" + (this.remote(0) ? 2 : 1) + "p"].main)) return;
+        if (this.ticks == 0 && !still(this.board["instance_mark_" + (this.remote(0) || this.root.playerAt(0) < 0 ? 2 : 1) + "p"].main)) return;
         if (++this.ticks < (this.root.ai ? AI_START_WAIT : START_WAIT)) return;
         if (this.root.ai && !this.root.loaded(this.ticks == AI_START_WAIT)) return;
         this.state = "started";
@@ -1800,7 +1800,7 @@ class NijiiroCourses {
         }
         if (this.state != "choose" || Wd.get("app.arcade") == true) return;
         Wd.request("sound.play", "ui.cancel", this.root.drum);
-        var sheet = this.sheets[this.root.drum == 2 ? 1 : 0];
+        var sheet = this.sheets[this.root.hitter()];
         if (sheet.state != "closed") sheet.close();
         else this.back();
     }
@@ -1862,7 +1862,7 @@ class NijiiroSheet {
         var p = this.root.playerAt(this.side);
         this.player = p + 1;
         var b = this.board.board;
-        var alone = this.root.playerAt(1) < 0;
+        var alone = this.root.alone();
         this.tones = [];
         for (var t = 0; t < Wd.get("tone.count"); t++) if (Wd.get("tone.available", t, this.player) != false) this.tones.push(t);
         var tone = 0;
@@ -1871,7 +1871,7 @@ class NijiiroSheet {
         this.picks = [this.number("player.speedIndex"), this.flag("player.doron"), this.flag("player.abekobe"), this.number("player.random"),
             this.flag("player.songSkip"), this.place != 0 ? 1 : 0, this.flag("player.voiceOff"), tone];
         b.text_option_title.text_option_title.text = Wd.word("option_title");
-        b.player_icon.gotoAndStop(this.side == 0 ? "1p" : "2p");
+        b.player_icon.gotoAndStop(this.side == 0 || alone ? "1p" : "2p"); // (the number is one player's, the colour the drum's)
         b.player_icon_base.gotoAndStop(this.side == 0 ? "1p" : "2p");
         // Each half has both halves' windows: its own beside it.
         var own = this.side == 0 ? "l" : "r";
@@ -1958,7 +1958,7 @@ class NijiiroSheet {
         for (var r = 0; r < OPTIONS.length; r++) {
             var row = this.row(r);
             if (!row.hitTest(x, y)) continue;
-            if (r == SKIP_ROW && this.root.playerAt(1) >= 0) return;
+            if (r == SKIP_ROW && !this.root.alone()) return;
             var other = r != this.at;
             if (other) this.turnTo(r);
             var way = this.boxed ? 0 : arrowOf(row.arrow_left, row.arrow_right, x, y);
@@ -1992,7 +1992,7 @@ class NijiiroSheet {
             this.position.gotoAndPlay("open");
             return this.showPlace();
         }
-        this.turnTo(this.at + 1 == SKIP_ROW && this.root.playerAt(1) >= 0 ? this.at + 2 : this.at + 1);
+        this.turnTo(this.at + 1 == SKIP_ROW && !this.root.alone() ? this.at + 2 : this.at + 1);
     }
 
     // On to a row; past the last one the choices are kept.
@@ -2059,13 +2059,12 @@ this.partner = function() {
     var there = Wd.get("select.partner");
     return there == undefined || this.joined(there - 1) ? -1 : there - 1;
 };
-// Whose drum a side of the screen shows: a lone player is on the left whichever they play; -1 nobody's.
-this.playerAt = function(side) {
-    if (this.joined(0) && this.joined(1) || this.partner() >= 0) return side;
-    return side == 1 ? -1 : this.joined(0) ? 0 : 1;
-};
+// Whose drum a side of the screen shows: its own, one player's too; -1 nobody's.
+this.playerAt = function(side) { return this.joined(side) || this.partner() == side ? side : -1; };
+this.alone = function() { return this.playerAt(0) < 0 || this.playerAt(1) < 0; };
 // The side the last hit came from.
-this.don = function(motion) { Wd.request("don.motion", motion, HOME_MOTION, this.drum == 2 ? 2 : 1); };
+this.hitter = function() { return this.drum != undefined ? this.drum - 1 : this.playerAt(0) < 0 ? 1 : 0; };
+this.don = function(motion) { Wd.request("don.motion", motion, HOME_MOTION, this.hitter() + 1); };
 // With an account, and at home for everyone.
 this.offersRandom = function() {
     return Wd.get("song.stages") == undefined || Wd.get("player.record", 0, 1) != undefined || Wd.get("player.record", 0, 2) != undefined;
@@ -2074,8 +2073,8 @@ this.offersRandom = function() {
 var unlocked = false;
 this.oni = function() { return this.unlocked || Wd.get("player.showOni", 1) == true || Wd.get("player.showOni", 2) == true; };
 // What a side's sounds and voices are for: with one player neither drum's (centred).
-this.drumOf = function(side) { return this.playerAt(1) < 0 ? undefined : side + 1; };
-this.letter = function(side) { return this.playerAt(1) < 0 ? "c" : side == 0 ? "l" : "r"; };
+this.drumOf = function(side) { return this.alone() ? undefined : side + 1; };
+this.letter = function(side) { return this.alone() ? "c" : side == 0 ? "l" : "r"; };
 
 // A side's Don-chan at rest; AI-Don by his mood.
 this.rest = function(side) {
@@ -2384,15 +2383,15 @@ this.onEnterFrame = function() {
                     this.joinTicks = JOIN_TIME;
                     return;
                 }
-            } else if ((l || r || d) && this.main.credit_side_instance_2._visible && Wd.get("song.stages") == undefined && this.list.state != "picked")
+            } else if ((l || r || d) && this.main["credit_side_instance_" + (p + 1)]._visible && Wd.get("song.stages") == undefined && this.list.state != "picked")
                 Wd.request("select.join", p + 1);
             continue;
         }
-        hits[this.playerAt(1) >= 0 ? p : 0] = {left: l, right: r, don: d};
+        hits[p] = {left: l, right: r, don: d};
         left = left || l;
         right = right || r;
         don = don || d;
-        if ((l || r || d) && this.playerAt(1) >= 0) this.drum = p + 1;
+        if ((l || r || d) && !this.alone()) this.drum = p + 1;
     }
     if (this.courses.state != "decided" && this.courses.state != "started") { // (they stop with the choice)
         this.clock();

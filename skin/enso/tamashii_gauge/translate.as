@@ -4,7 +4,7 @@
     var bar = _root.gauge_mc, shown = 0, target = 0, look = "not_clear";
 
     function light(gauge, filled) {
-        var side = Wd.get("play.lane") == 1 ? "lamp_2p" : "lamp_1p";
+        var side = Wd.get("player.side") == 1 ? "lamp_2p" : "lamp_1p";
         var now = filled == 50 ? "fever" : Wd.has("dan.gauge") && gauge * 100 + 0.0001 >= target ? "clear" : "not_clear";
         var lamp = now == "not_clear" ? side : "lamp_clear";
         for (var i = shown + 1; i <= filled; i++) {
@@ -29,6 +29,7 @@
     Wd.on("screen.ready", function() {
         _root.gotoAndStop("dani_enso");
         bar = _root.gauge_mc;
+        bar.gauge_bg.gotoAndStop(Wd.get("player.side") == 1 ? "bg_2p" : "bg_1p");
         if (Wd.has("dan.gauge")) {
             target = Wd.get("dan.gauge");
             bar.gotoAndStop("border_" + Math.floor((target + 1) / 2));

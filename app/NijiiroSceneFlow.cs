@@ -86,9 +86,9 @@ internal sealed partial class NijiiroSceneFlow : FlowScene
             _results.AiPlays.Clear();
         if (played?.Ai is not null)
             _results.AiPlays.Add(played);
-        // A solo player's Song Select, dan select and Results show them as 1P. Gameplay uses the joined physical drum.
-        _players.RightSolo = (scene == FlowScenes.SongSelect || scene == FlowScenes.Result || scene == FlowScenes.DaniSelect)
-            && Shell.Credit.PlayerSide == 1 && !Shell.Credit.TwoPlayers;
+        // On the game's own screens; an online partner has the other place.
+        _players.RightSolo = (scene == FlowScenes.Result || scene == FlowScenes.DaniSelect)
+            && Shell.Credit.PlayerSide == 1 && !Shell.Credit.TwoPlayers && Shell.Credit.PartnerSide is null;
         _players.ForgetSongs(); // the libraries may have changed
         _enteredAt = Shell.Tick;
         _revealing = false;
@@ -272,7 +272,7 @@ internal sealed partial class NijiiroSceneFlow : FlowScene
                         continue;
                     }
                 }
-                _screen?.HandleInput(pressed, _players.MapSide(side));
+                _screen?.HandleInput(pressed, side);
                 if (pressed == NijiiroInputAction.Confirm)
                     confirmedSide ??= side;
             }

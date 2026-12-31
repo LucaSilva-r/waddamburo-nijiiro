@@ -16,7 +16,7 @@ internal sealed class NijiiroPlayers(GameShell shell, NijiiroRewards rewards) : 
     /// <summary>The installation's words and guest outfits.</summary>
     public NijiiroCatalogData? Catalog { get; set; }
 
-    /// <summary>The screen shows a lone right-drum player as 1P.</summary>
+    /// <summary>One player, on the right drum: the game's scripts find them in both places (they copy 2P's data to 1P's).</summary>
     public bool RightSolo { get; set; }
 
     /// <summary>The song just played is counted already.</summary>
@@ -47,12 +47,12 @@ internal sealed class NijiiroPlayers(GameShell shell, NijiiroRewards rewards) : 
     public DonLook? LookOf(int side, ScoreProfile? profile) =>
         NijiiroLuaScreen.Preset(profile is null ? guestLook(side, side) : rewards.Apply(profile).Look, Costumes[side]);
 
-    // (With an online partner beside them everyone stays on their own drum's side.)
-    public int MapSide(int side) => RightSolo && shell.Credit.PartnerSide is null && (uint)side < 2 ? 1 - side : side;
+    // Whose data a script's side is about.
+    private int playerAt(int side) => RightSolo && side == 0 ? 1 : side;
 
     public NijiiroOptions Options(int side)
     {
-        side = MapSide(side);
+        side = playerAt(side);
         var options = TaikoGuest.Options[side];
         return new NijiiroOptions(options.SpeedIndex, options.Doron, options.Abekobe, (int)options.Random, TaikoGuest.Tones[side],
             options.NotePosition, options.SongSkip ? 1 : 0, options.VoiceOff ? 1 : 0);
@@ -61,7 +61,7 @@ internal sealed class NijiiroPlayers(GameShell shell, NijiiroRewards rewards) : 
     public void SetOptions(int side, NijiiroOptions options)
     {
         var tone = options.Tone is >= 0 and < 20 && ToneAllowed(side, options.Tone) ? options.Tone : 0;
-        side = MapSide(side);
+        side = playerAt(side);
         TaikoGuest.Tones[side] = tone;
         TaikoGuest.Options[side] = TaikoGuest.Options[side] with
         {
@@ -79,7 +79,7 @@ internal sealed class NijiiroPlayers(GameShell shell, NijiiroRewards rewards) : 
     public Waddamburo.Game.Scores.DonLook? Look(int side)
     {
         if ((uint)side >= 2) return null;
-        var player = MapSide(side);
+        var player = playerAt(side);
         return NijiiroLuaScreen.Preset(TaikoGuest.Profiles[player] is { } profile ? profile.Look : guestLook(side, player), Costumes[player]);
     }
 
@@ -152,14 +152,14 @@ internal sealed class NijiiroPlayers(GameShell shell, NijiiroRewards rewards) : 
 
     public void Wear(int side, int titleId, string title, int plate)
     {
-        side = MapSide(side);
+        side = playerAt(side);
         if (TaikoGuest.Profiles[side] is { } profile)
             setProfile(side, rewards.Wear(profile, titleId, title, plate));
     }
 
     public void Wear(int side, int[] costume)
     {
-        side = MapSide(side);
+        side = playerAt(side);
         if (TaikoGuest.Profiles[side] is not { } profile)
             return;
         var preset = Costumes[side] - 1; // the entry's costume set: it takes the reward, and is the one worn from now on
@@ -167,14 +167,14 @@ internal sealed class NijiiroPlayers(GameShell shell, NijiiroRewards rewards) : 
         setProfile(side, rewards.Wear(profile, costume, preset >= 0 ? preset : null));
     }
 
-    public int TitlePlate(int side) => TaikoGuest.TitlePlate(MapSide(side));
+    public int TitlePlate(int side) => TaikoGuest.TitlePlate(playerAt(side));
 
-    public ScoreProfile? Profile(int side) => TaikoGuest.Profiles.ElementAtOrDefault(MapSide(side));
+    public ScoreProfile? Profile(int side) => TaikoGuest.Profiles.ElementAtOrDefault(playerAt(side));
 
     public bool ToneAllowed(int side, int tone) =>
-        TaikoGuest.Profiles.ElementAtOrDefault(MapSide(side))?.Locked?.Tones?.Contains(tone) != true;
+        TaikoGuest.Profiles.ElementAtOrDefault(playerAt(side))?.Locked?.Tones?.Contains(tone) != true;
 
-    public int CrownCourse(int side) => TaikoGuest.LastCourse[MapSide(side)] ?? (int)TaikoCourse.Oni;
+    public int CrownCourse(int side) => TaikoGuest.LastCourse[playerAt(side)] ?? (int)TaikoCourse.Oni;
 
     public int Stages => shell.Arcade.Home ? 1 : shell.Arcade.SongsPerSession;
 
@@ -217,14 +217,14 @@ internal sealed class NijiiroPlayers(GameShell shell, NijiiroRewards rewards) : 
 
     public bool English => shell.Arcade.Language != "ja";
 
-    public bool HasAccount(int side) => TaikoGuest.Profiles.ElementAtOrDefault(MapSide(side)) is not null;
+    public bool HasAccount(int side) => TaikoGuest.Profiles.ElementAtOrDefault(playerAt(side)) is not null;
 
-    // A guest's is the game's own for the place they are shown in (a lone right-drum player's is 1P's).
+    // A guest's is the game's own for the place they are shown in.
     public string? Name(int side) => (uint)side >= 2 ? null
-        : TaikoGuest.Profiles[MapSide(side)] is null && Catalog?.Wordlist.GetValueOrDefault($"name_entry_default_name_0{side + 1}")
-            is { Length: > 0 } name ? name : TaikoGuest.Name(MapSide(side));
+        : TaikoGuest.Profiles[playerAt(side)] is null && Catalog?.Wordlist.GetValueOrDefault($"name_entry_default_name_0{side + 1}")
+            is { Length: > 0 } name ? name : TaikoGuest.Name(playerAt(side));
 
-    public string? Title(int side) => (uint)side < 2 ? TaikoGuest.Title(MapSide(side)) : null;
+    public string? Title(int side) => (uint)side < 2 ? TaikoGuest.Title(playerAt(side)) : null;
 
     public IEnumerable<(long Score, int Crown)> Bests(int side, int course) =>
         [.. songs().Keys.Select(song => best(side, song, course)).OfType<(long Score, int Crown)>()];
@@ -246,7 +246,7 @@ internal sealed class NijiiroPlayers(GameShell shell, NijiiroRewards rewards) : 
     {
         if (!songs().TryGetValue(songId, out var song) || song.Charts.FirstOrDefault(chart => chart.Course == (TaikoCourse)course) is not { } chart)
             return null;
-        return shell.Best(MapSide(side), chart.Key.ToString()) is { } kept ? (kept.Score, (int)kept.Crown) : null;
+        return shell.Best(playerAt(side), chart.Key.ToString()) is { } kept ? (kept.Score, (int)kept.Crown) : null;
     }
 
     // Asked for every song shown; a finished battle clears them.

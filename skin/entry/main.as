@@ -867,6 +867,7 @@ function plates() {
         var w = wins[p];
         root["nameplate_instance_" + (p + 1)]._visible = w.open ? !w.isCard || w.kind == "outfit" : joined(p) && state != "wait" && state != "seats";
     }
+    numberPlates(!root.nameplate_instance_1._visible);
 }
 // A hit of a drum: -1 and 1 its rims, 0 its middle. (Who's playing? reads the drums itself.)
 function hit(p, way) {
@@ -1020,13 +1021,16 @@ function showDons() {
         waitingDon(p)._visible = false;
     }
 }
-// A lone player is 1P on either drum; a card nobody paid for has a dark plate.
+// A card nobody paid for has a dark plate.
 function dressPlates() {
     for (var p = 0; p < 2; p++) {
         var plate = root["nameplate_instance_" + (p + 1)];
         plate.gotoAndStop(joined(p) ? "init" : "blank");
-        plate.main.plate_player_no.gotoAndStop(p == 1 && seatedCount() == 2 ? "2p" : "1p");
     }
+}
+// A lone player is 1P on either drum, in the drum's colour. (Every frame: the engine writes the plates when it knows a name.)
+function numberPlates(lone) {
+    root.nameplate_instance_2.main.plate_player_no.gotoAndStop(lone ? "1p" : "2p");
 }
 // A card player's songs by result.
 function dressRecords() {
@@ -1634,6 +1638,7 @@ function tickCabinet() {
     else if (state == "dressed" && ticks == DRESSED_TIME) go();
     creditWords();
     dressRecords();
+    numberPlates(seatedCount() < 2);
     for (var i = 0; i < 2; i++) {
         root["nameplate_instance_" + (i + 1)]._visible = kinds[i] != "none";
         var cloud = root["credit_side_instance_" + (i + 1)];

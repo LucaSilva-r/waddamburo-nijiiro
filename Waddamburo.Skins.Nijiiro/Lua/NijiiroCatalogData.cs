@@ -224,6 +224,10 @@ public interface INijiiroPlayerData
     bool StageHidden => false;
 
     bool TwoPlayers => false;
+
+    /// <summary>One player, on the right drum.</summary>
+    bool RightSolo => false;
+
     /// <summary>The cabinet's card reader; null at home.</summary>
     NijiiroCardTouch? Card => null;
     bool TimerFrozen => false;

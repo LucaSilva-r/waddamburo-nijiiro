@@ -74,6 +74,17 @@ public sealed class NijiiroDuetTests
     }
 
     [Fact]
+    public void OnePlayerOnTheRightDrumHasTheSecondPlayersStrip()
+    {
+        var parts = new Dictionary<int, (string, float, float)> { [1] = ("strip", 0, 0), [3] = ("stage", 0, 540) };
+        var pools = new Dictionary<int, string[]> { [0] = ["red"], [1] = ["blue"] };
+        IReadOnlyDictionary<string, string>[] song = [new Dictionary<string, string> { ["donBg1p"] = "own", ["donBg2p"] = "own2" }];
+        string strip(IReadOnlyDictionary<string, string>[]? song, bool right) =>
+            NijiiroGameplayScene.ForSong(parts, null, song, pools, new Random(1), rightDrum: right).First[1].Path;
+        Assert.Equal(["red", "blue", "own", "own2"], [strip(null, false), strip(null, true), strip(song, false), strip(song, true)]);
+    }
+
+    [Fact]
     public void ResultsKeepEachPlayersChartScoreAndCrown()
     {
         var globals = new LuaTable();

@@ -4,7 +4,6 @@ using Waddamburo.Editor;
 using Waddamburo.Formats.Package;
 using Waddamburo.Game;
 using Waddamburo.Game.Flow;
-using Waddamburo.Game.Gameplay;
 using Waddamburo.Game.Scenes;
 using Waddamburo.Game.Sound;
 using Waddamburo.Platform.Sdl.Media;
@@ -113,10 +112,10 @@ internal sealed class NijiiroModule : FrontendModule
                 // Both lanes face the notes (menu scripts can leave the second character mirrored); on AI battle's
                 // panel AI-Don faces Don-chan. Under a kusudama Katsu-chan turns to the centre (a balloon turns nobody).
                 var mirrored = movie.Label is null && lane == 1;
-                renderer.SetReversed(lane, mirrored);
-                // A lone right-drum player is 1P here, drawn with the second model: Don-chan's colours unless they chose some.
-                if (shell.Credit.PlayerSide == 1 && !shell.Credit.TwoPlayers && lane == 0 && TaikoGuest.Profiles[1]?.Look?.Colors is null)
-                    renderer.SetColors(1, GameShell.DonColors);
+                // One player on the right drum is the second Don, in the upper lane.
+                if (lane == 0)
+                    don.MapPlayerZero = shell.Credit.PlayerSide == 1 && !shell.Credit.TwoPlayers && shell.Credit.PartnerSide is null;
+                renderer.SetReversed(don.MapPlayerZero ? 1 : lane, mirrored);
                 return new TaikoDonPresentation(don, layer, lane, stage: movie.Label is null, overlays, movie)
                 {
                     InOverlay = lane == 1 ? inside => renderer.SetReversed(lane, inside != mirrored) : null,
@@ -124,6 +123,7 @@ internal sealed class NijiiroModule : FrontendModule
             };
         NijiiroLuaScreen.Don = new(don.GetSurface, () =>
             {
+                don.MapPlayerZero = false; // (the screens name the second Don themselves)
                 don.Reset(DonPresentationLayout.Standard);
                 renderer.SetCameraLayout(DonCameraLayout.Frame);
                 for (var side = 0; side < 2; side++)
