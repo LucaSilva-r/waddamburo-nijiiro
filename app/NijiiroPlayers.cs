@@ -73,6 +73,7 @@ internal sealed class NijiiroPlayers(GameShell shell, NijiiroRewards rewards) : 
             SongSkip = options.EnsoSkip != 0,
             VoiceOff = options.VoiceSkip != 0,
         };
+        shell.Players.KeepChoices(side);
     }
 
     public Waddamburo.Game.Scores.DonLook? Look(int side)
