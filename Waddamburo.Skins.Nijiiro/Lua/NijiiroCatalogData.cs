@@ -220,7 +220,7 @@ public interface INijiiroPlayerData
     /// <summary>The song being picked now (1-based).</summary>
     int Stage { get; }
 
-    /// <summary>The song number doesn't show (home without the arcade HUD).</summary>
+    /// <summary>The song number and the clock don't show (home without the arcade HUD).</summary>
     bool StageHidden => false;
 
     bool TwoPlayers => false;

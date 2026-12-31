@@ -164,6 +164,10 @@ public sealed partial class NijiiroLuaScreen : INijiiroScreen
         _triggeredInputs.Add(code + 20); // AVAILABLE_*
     }
 
+    // The screen's clock (the scripts' common.Timer), and whether its script hides it: home without the arcade HUD never shows it.
+    private LumenPlayer? _timer;
+    private bool _timerHidden;
+
     public void Advance(LumenInputSnapshot input) => Advance(input, fadeFinished: true);
 
     public void Advance(LumenInputSnapshot input, bool fadeFinished)
@@ -187,6 +191,7 @@ public sealed partial class NijiiroLuaScreen : INijiiroScreen
             callGlobal("Proc");
             _triggeredInputs.Clear(); // a press is seen once
         }
+        if (_timer is { } timer) timer.Hidden = _timerHidden || _players?.StageHidden == true;
         if (_courses is not null) updateDan();
         if (Don is { } don)
             for (var side = 0; side < _donMotions.Length; side++)
@@ -733,6 +738,7 @@ public sealed partial class NijiiroLuaScreen : INijiiroScreen
         {
             var (player, path) = clip(c.Table(0));
             if (player is null) return;
+            if (path.Length == 0 && player == _timer) _timerHidden = !c[1].IsTruthy;
             if (path.Length == 0) player.Hidden = !c[1].IsTruthy;
             else player.SetInstanceHidden(path, !c[1].IsTruthy);
         });
@@ -974,6 +980,7 @@ public sealed partial class NijiiroLuaScreen : INijiiroScreen
         }
         // Frame 0 now, so nested LoadMovie calls find the child's own clips.
         child.Advance(LumenInputSnapshot.Empty);
+        if (moviePath.EndsWith("/common/timer", StringComparison.Ordinal)) _timer = child;
         var id = _movies.Count;
         _movies.Add(child);
         BindDon(child);

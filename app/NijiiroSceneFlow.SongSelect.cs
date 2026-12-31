@@ -38,8 +38,8 @@ internal sealed partial class NijiiroSceneFlow
         return leaveScene();
     }
 
-    // Escape, a phone's back or our back button: out of the game's own scene whatever its script is doing (or if it failed to
-    // load), so nobody is caught in one. (The attract is left by a hit; no pause menu opens on any of these.)
+    // Escape, a phone's back or our back button (the dan select's: its pause menu's Song Select): out of the game's own scene whatever its script is doing (or if it failed to
+    // load), so nobody is caught in one. (The attract is left by a hit.)
     private bool leaveScene()
     {
         if (Shell.Active.Id == FlowScenes.DaniSelect)
