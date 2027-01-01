@@ -90,10 +90,7 @@ public sealed class NijiiroArtwork
             (left, top, width, height) = (left + x, top + y, Math.Min(w, width - x), Math.Min(h, height - y));
         if (left < 0 || top < 0 || width <= 0 || height <= 0 || left + width > texture.Width || top + height > texture.Height)
             return null;
-        var sheet = texture.Pixels();
-        var rgba = new byte[width * height * 4];
-        for (var row = 0; row < height; row++)
-            sheet.AsSpan(((top + row) * texture.Width + left) * 4, width * 4).CopyTo(rgba.AsSpan(row * width * 4));
+        var rgba = texture.Piece(left, top, width, height);
         return new LumenTextureContent(0, width, height, ImmutableCollectionsMarshal.AsImmutableArray(rgba)) { UpscaleFactor = 2 };
     }
 
