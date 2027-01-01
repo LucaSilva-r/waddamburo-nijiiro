@@ -131,9 +131,6 @@ public sealed record NijiiroEnsoResult(
     long? PreviousBest = null,
     bool LastSong = false, NijiiroEnsoResult? Second = null, NijiiroAiResult? Ai = null)
 {
-    /// <summary>The score its rank (粋, 雅, 極) comes from, when <see cref="Score"/> shows the chart's own scoring.</summary>
-    public int RankedScore { get; init; } = Score;
-
     /// <summary>The title of a song from another library; null: the game's own word for <see cref="SongId"/>.</summary>
     public string? Title { get; init; }
 

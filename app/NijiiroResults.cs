@@ -28,7 +28,7 @@ internal sealed class NijiiroResults(GameShell shell, NijiiroPlayers players, Ni
         {
             var side = (int)request.Players[lane].Player;
             // Score saving runs before Results. Keep each lane's previous score for its own chart.
-            _previousBest[lane] = shell.Arcade.ArcadeScore ? 0 : shell.Best(side, request.Players[lane].Chart.ToString())?.Score ?? 0;
+            _previousBest[lane] = shell.Best(side, request.Players[lane].Chart.ToString())?.Score ?? 0;
             TaikoGuest.LastCourse[side] = Math.Min((int)request.Players[lane].Course, (int)TaikoCourse.Oni);
         }
         LastStage = !shell.Arcade.Home && players.Stage >= players.Stages;
@@ -45,7 +45,7 @@ internal sealed class NijiiroResults(GameShell shell, NijiiroPlayers players, Ni
             return new NijiiroEnsoResult(_lastSong ?? "", (int)play.Course, (int)play.Score, play.Great, play.Good, play.Miss,
                 play.MaxCombo, play.Rolls + play.BalloonHits, play.GaugeSegments,
                 play.Cleared && !shell.GameplayFlow.Skipped, _previousBest.ElementAtOrDefault(index), LastStage)
-                { RankedScore = (int)(shell.Gameplay.Results.ElementAtOrDefault(index)?.Score ?? play.Score), Title = _lastTitle };
+                { Title = _lastTitle };
         }
         if (plays.Count == 0) return null;
         // The other lane of a battle is AI-Don's.
