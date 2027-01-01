@@ -60,6 +60,7 @@ internal sealed partial class NijiiroSceneFlow : FlowScene, IDisposable
             (_players.OnResults, _players.RightSolo) = (false, false);
             entry.Requests = entryRequests;
             entry.Enter(scene);
+            Shell.OwnDrumSounds = Shell.Hosts.Entry?.Movie; // (its script asked once, at its start)
             return;
         }
         _leaving = false;
