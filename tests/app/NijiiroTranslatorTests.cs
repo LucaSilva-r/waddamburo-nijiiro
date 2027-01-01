@@ -119,6 +119,18 @@ public sealed class NijiiroTranslatorTests
         Assert.Equal(dancers, Enumerable.Range(0, 5).Count(place => find(player, $"pos{place}")!.Visible));
     }
 
+    [Fact]
+    public void TheClearStageScrollsFromItsStartOnceTheWayInIsOver()
+    {
+        var scroll = clip("a b c d e f g h i j");
+        var player = show("bg_fever", clip("init normal_fever on fever", ("fever_mc", clip("a b c d e f g h i j", ("scroll_left_mc", scroll)))));
+        for (var i = 0; i < 47; i++) player.Advance(LumenInputSnapshot.Empty);
+        player.Publish("play.gaugeCleared", b(true));
+        for (var i = 0; i < 40 && player.CurrentFrame != 30; i++) player.Advance(LumenInputSnapshot.Empty);
+        Assert.Equal(30, player.CurrentFrame);
+        Assert.Equal((1, 1), (find(player, "fever_mc")!.Frame, find(player, "fever_mc/scroll_left_mc")!.Frame));
+    }
+
     private static LumenPlayer told(string part, Clip root, Action<LumenPlayer> tell)
     {
         var player = new LumenPlayer(translated(movieOf(root), part), 1920, 1080);
