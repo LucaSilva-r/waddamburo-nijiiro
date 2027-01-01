@@ -43,6 +43,8 @@ public sealed class NijiiroSettingsTests
         Assert.DoesNotContain(switches, row => row.Label == Strings.T("settings.green_show_runners") || row.Label == Strings.T("settings.green_show_cut_ins"));
         Assert.DoesNotContain(visuals.Rows(), row => row.Label == Strings.T("settings.gameplay_skin"));
         Assert.Equal(!home, pages.Contains(Page.Coin));
+        // The corner buttons for the mouse, as on Green: at home only.
+        Assert.Equal(home, child(root, Page.Drums).Rows().Any(row => row.Label == Strings.T("settings.green_mouse_buttons")));
         var system = child(root, Page.General);
         var row = Assert.Single(system.Rows(), r => r.Label == Strings.T("service.frontend"));
         Assert.Contains(Strings.T("service.frontend.nijiiro"), row.Value!());
