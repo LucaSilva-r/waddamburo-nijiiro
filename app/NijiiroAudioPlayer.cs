@@ -75,6 +75,8 @@ internal sealed class NijiiroAudioPlayer : INijiiroSoundSink, IDisposable
         {
             foreach (var bank in banks)
             {
+                if (_disposed)
+                    return; // the game closed
                 var path = bankPath(bank);
                 foreach (var tone in readBank(path)?.PlayableTones ?? [])
                     if (!_disposed && !tone.Loop && tone.TotalSamples < 6L * tone.SampleRate)

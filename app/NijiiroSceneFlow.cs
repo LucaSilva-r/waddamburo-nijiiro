@@ -15,7 +15,7 @@ namespace Waddamburo.App.Frontends;
 /// (<see cref="NijiiroLuaScreen"/>) over the empty scene the shell shows; the entry and Song Select are the engine's on
 /// our own scripts (NijiiroSceneFlow.Entry.cs, NijiiroSceneFlow.SongSelect.cs).
 /// </summary>
-internal sealed partial class NijiiroSceneFlow : FlowScene
+internal sealed partial class NijiiroSceneFlow : FlowScene, IDisposable
 {
     private readonly EntryFlow entry;
     private readonly SongSelectFlow songSelect;
@@ -380,6 +380,8 @@ internal sealed partial class NijiiroSceneFlow : FlowScene
         _attract = NextAttract(_attract);
         return open(NijiiroScreenId.Title, AttractScreens[_attract]);
     });
+
+    public void Dispose() => _installation?.Audio.Dispose();
 
     private void openInstallation()
     {

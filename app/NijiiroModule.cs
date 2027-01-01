@@ -140,6 +140,12 @@ internal sealed class NijiiroModule : FrontendModule
             don.SetLook);
     }
 
+    public override void Closed()
+    {
+        NijiiroLuaScreen.Don = null;
+        LumenPlayer.GameWord = null;
+    }
+
     public override void SetUpMovies(GameShell shell)
     {
         var movies = shell.MovieContent;
