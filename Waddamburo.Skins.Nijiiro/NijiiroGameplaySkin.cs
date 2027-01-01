@@ -362,7 +362,8 @@ internal sealed class NijiiroLaneMovies : ILaneMovies
 
     public void SetUpBoard(bool twoPlayers, int side, bool sharedVoltage, TaikoCourse course, bool dan)
     {
-        if (twoPlayers && _rollEffect is { } effect) _rollEffect = new(effect.Movie, duet: true);
+        // A dan course has its panel below: the pictures stay in the strip, as for two players.
+        if ((twoPlayers || dan) && _rollEffect is { } effect) _rollEffect = new(effect.Movie, duet: true);
         if (_flights is not null)
         {
             if (twoPlayers) _flights.LowerLane = side == 1;

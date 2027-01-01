@@ -4,6 +4,6 @@
     Wd.on("screen.ready", function() {
         var course = Wd.has("dan.rank") ? "dani" : LABELS[Wd.get("play.course")];
         _root.course.gotoAndStop(course);
-        _root.course.text_mc.course_text.text = Nijiiro.word("course_" + course);
+        _root.course.text_mc.course_text.text = Nijiiro.word(course == "dani" ? "mode_select_dani" : "course_" + course);
     });
 })();

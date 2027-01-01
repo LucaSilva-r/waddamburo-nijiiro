@@ -298,6 +298,24 @@ public sealed class NijiiroTranslatorTests
         Assert.Equal(["section_lose", "section_win", "section_win", "section_match"], lines("01100"));
     }
 
+    [Theory]
+    [InlineData("failed", false, "fail_dani_mc", null), InlineData("red", false, "success_dani_mc", "red")]
+    [InlineData("gold", false, "success_dani_mc", "gold"), InlineData("gold", true, "fullcombo_dani_mc", "gold"), InlineData(null, false, "successMc", null)]
+    public void ADanCourseEndsUnderItsOwnBanner(string? passed, bool fullCombo, string banner, string? colour)
+    {
+        string[] versions = ["failMc", "successMc", "fullcomboMc", "dondafullMc", "fail_dani_mc", "success_dani_mc", "fullcombo_dani_mc", "dondafull_dani_mc"];
+        var player = show("action_result", clip("", [.. versions.Select(static name => (name, clip("init start", ("result_text_mc", clip("red gold")))))]), player =>
+        {
+            if (passed is not null) player.Publish("dan.rank", n(13));
+        });
+        player.Publish("play.ok", n(1));
+        if (passed is not null) player.Publish("dan.passed", t(passed));
+        player.Emit("song.ended", b(passed != "failed"), b(fullCombo));
+        player.Advance(LumenInputSnapshot.Empty);
+        Assert.Equal([banner], versions.Where(name => find(player, name)!.Visible));
+        if (colour is not null) Assert.Equal(colour, label(player, banner + "/result_text_mc"));
+    }
+
     [Fact]
     public void TheSkipPanelCountsAndLeavesWhenGivenUp()
     {

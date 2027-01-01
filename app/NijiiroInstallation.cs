@@ -214,8 +214,10 @@ internal sealed class NijiiroInstallation
                 .ToDictionary(static pair => pair.Key, static pair => (pair.Value.LumenPath, pair.Value.X, pair.Value.Y));
             NijiiroScreens.Instance.SecondParts = provider.ReadEnsoPositions(target: 1, playerNo: 1)
                 .ToDictionary(static pair => pair.Key, static pair => (pair.Value.LumenPath, pair.Value.X, pair.Value.Y));
+            // The table has the birds for a roll here too, but the game sends its New Year's arrows.
             NijiiroScreens.Instance.DojoParts = provider.ReadEnsoPositions(target: 2)
-                .ToDictionary(static pair => pair.Key, static pair => (pair.Value.LumenPath, pair.Value.X, pair.Value.Y));
+                .ToDictionary(static pair => pair.Key, static pair => (pair.Value.LumenPath.Replace("renda_effect_chidori", "renda_effect_hamaya", StringComparison.Ordinal),
+                    pair.Value.X, pair.Value.Y));
             NijiiroScreens.Instance.AiParts = provider.ReadEnsoPositions(target: 3)
                 .ToDictionary(static pair => pair.Key, static pair => (pair.Value.LumenPath, pair.Value.X, pair.Value.Y));
             NijiiroScreens.Instance.AiSecondParts = provider.ReadEnsoPositions(target: 3, playerNo: 1)
