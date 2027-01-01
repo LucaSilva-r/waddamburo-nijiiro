@@ -172,6 +172,8 @@ internal sealed partial class NijiiroSceneFlow : FlowScene
 
     public override void HoldRim(int direction) => _entryMovie?.Publish("entry.held", LumenHostValue.FromNumber(direction));
 
+    public override bool LoadAhead() => _installation?.UploadAhead() ?? true;
+
     public override void Tick(FlowInput input)
     {
         _installation?.UploadAhead();

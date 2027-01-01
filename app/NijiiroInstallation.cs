@@ -38,7 +38,7 @@ internal sealed class NijiiroInstallation
     // The screens of a credit in the order they come: the attract runs meanwhile, so none loads when it opens.
     // ponytail: every movie stays up for good, as those already shown did (~230 MiB of textures); evict by screen if a
     // small GPU runs out.
-    public void LoadAhead() => _ = Task.Run(() =>
+    public void LoadAhead() => _reading = Task.Run(() =>
     {
         foreach (var movie in Source.MoviesOf("common", "result", "ai_result").Prepend("000_default/attract/title").Where(Source.Exists))
             try
@@ -51,11 +51,17 @@ internal sealed class NijiiroInstallation
             }
     });
 
-    /// <summary>One texture a tick.</summary>
-    public void UploadAhead()
+    private Task _reading = Task.CompletedTask;
+
+    /// <summary>One texture a tick; true once every movie is up.</summary>
+    public bool UploadAhead()
     {
-        if (_decoded.TryPeek(out var movie) && Textures.UploadAhead(movie))
+        var read = _reading.IsCompleted; // (before the queue is looked at: its last movie may come in between)
+        if (!_decoded.TryPeek(out var movie))
+            return read;
+        if (Textures.UploadAhead(movie))
             _decoded.TryDequeue(out _);
+        return false;
     }
 
     /// <summary>
