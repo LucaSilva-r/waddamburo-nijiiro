@@ -454,7 +454,8 @@ class NijiiroList {
         if (e.kind == "genre") return this.libraryStyle(e);
         if (e.folder >= 0 && row.label != this.rows[e.folder].label && SOURCES[row.source] != undefined) return SOURCES[row.source];
         var folder = e.folder >= 0 ? this.rows[e.folder].style : row.style;
-        return (MIXED[folder] || folder == undefined) && row.genre != undefined ? row.genre : folder == "sort_select" ? "sort" : folder;
+        return (MIXED[folder] || folder == undefined) && row.genre != undefined ? row.genre
+            : folder == "sort_select" ? (SOURCES[row.source] != undefined ? SOURCES[row.source] : "variety") : folder; // ("sort" art has no song titles)
     }
 
     function dressSong(board, e) {
