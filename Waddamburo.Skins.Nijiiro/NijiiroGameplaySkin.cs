@@ -97,8 +97,16 @@ public sealed class NijiiroGameplaySkin : IGameplaySkin
     // ai_enso_panel's Dons: the same frame in its own quad (their shape's corners).
     private static readonly LumenNativeSurfacePlacement PanelDonPlacement = new(-345.55f, -206.35f, 691.1f, 388.7f);
 
-    public ILaneCharacter? Character(LumenSceneLayer layer, int lane, bool stage, (LumenPlayer Balloon, LumenPlayer? Kusudama) overlays) =>
-        Don?.Invoke(layer, lane, overlays, (lane == 1 ? "don2p" : "don1p", stage ? null : lane == 1 ? "player2" : "player1", stage ? PanelDonPlacement : DonPlacement, stage ? [] : Glow));
+    public ILaneCharacter? Character(LumenSceneLayer layer, int lane, bool stage, bool dan, (LumenPlayer Balloon, LumenPlayer? Kusudama) overlays)
+    {
+        // A dan course's full gauge leaves him as he is: his glow stays hidden.
+        if (dan)
+            foreach (var clip in Glow) layer.Player.SetInstanceHidden(clip, true);
+        return Don?.Invoke(layer, lane, overlays, (lane == 1 ? "don2p" : "don1p", stage ? null : lane == 1 ? "player2" : "player1", stage ? PanelDonPlacement : DonPlacement, stage || dan ? [] : Glow));
+    }
+
+    // enso_post has the roll's pictures (8) under Don-chan (15) in every mode.
+    public bool CharacterOverRolls => true;
 
     // don_enso's glow shows at full gauge only (user-confirmed look).
     private static readonly string[] Glow = ["light", "kirakira"];

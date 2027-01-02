@@ -895,10 +895,6 @@ public sealed partial class NijiiroLuaScreen : INijiiroScreen
         "attract_numberofstage" or "attract_numberofsong" when _players?.StageHidden == true => "",
         "attract_numberofstage" => word("attract_numberofstage_pre", _players?.Stages ?? 1),
         "attract_numberofsong" => word("attract_numberofsong_pre", _players?.Stage ?? 1),
-        // The results bar starts immediately after the soul icon, leaving no target column.
-        "clear_theme_soul_gauge" when _danResult is not null =>
-            $"{_catalog.Wordlist.GetValueOrDefault(key, "Soul Gauge")} {DanTarget(_danResult.Course, "requirement_soul_gauge", _catalog.Wordlist)}".TrimEnd(),
-        "requirement_soul_gauge" when _danResult is not null => "",
         _ when _danResult is not null && key.StartsWith("requirement_", StringComparison.Ordinal) => DanTarget(_danResult.Course, key, _catalog.Wordlist),
         "user_name_p1" => _players?.Name(0) ?? "",
         "user_name_p2" => _players?.Name(1) ?? "",

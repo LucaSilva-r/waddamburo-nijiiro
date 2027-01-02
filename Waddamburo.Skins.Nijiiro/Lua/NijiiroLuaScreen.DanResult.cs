@@ -10,7 +10,7 @@ public sealed partial class NijiiroLuaScreen
     {
         if (key == "requirement_soul_gauge")
             return course.Requirements.Find(e => e.Type == "soul_gauge") is { Red.Length: > 0 } gauge
-                ? Requirement(words, gauge.Type, gauge.Red[0]) : "";
+                ? Requirement(words, "", gauge.Red[0]) : ""; // under the bar's line, without the percent sign
         if (key.Split('_') is not ["requirement", _, _, var row, var song]
             || !int.TryParse(row, out var index) || index is < 1 or > 3
             || !int.TryParse(song, out var column) || column is < 1 or > 3
@@ -39,7 +39,7 @@ public sealed partial class NijiiroLuaScreen
         g["g_tamashiiGauge_"] = result.Total.GaugePercent / 2;
         var gauge = course.Requirements.Find(e => e.Type == "soul_gauge");
         g["g_gaugeBorderValue_"] = gauge?.Red.FirstOrDefault() ?? 0;
-        g["g_gaugeBorder_"] = g["g_gaugeBorderValue_"].Number / 2;
+        g["g_gaugeBorder_"] = Math.Floor(g["g_gaugeBorderValue_"].Number / 2); // a label of the bar: border_0 to border_50
         g["g_gaugeGoodBorder_"] = gauge?.Gold.FirstOrDefault() ?? 0;
         g["g_odaiResult_"] = result.Pass;
         foreach (var name in new[] { "getRewardNum", "noticeRewardNum", "optionSpeed", "optionRandomlv", "optionNoteDrawAdjust" })

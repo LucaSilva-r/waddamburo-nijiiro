@@ -19,7 +19,7 @@ public sealed class NijiiroDanTests
         DanProgress total = new(60, 120, 35, 21, 45, 50, 222000);
         NijiiroLuaScreen.InstallDanResult(globals, new(course, [new(0, 3, 5, default) { MaxCombo = 40 }, new(0, 3, 6, default) { MaxCombo = 25 }], 2, total, 0) { SongEnds = [first] }, null);
 
-        Assert.Equal("90% or higher", NijiiroLuaScreen.DanTarget(course, "requirement_soul_gauge", null));
+        Assert.Equal("90 or more", NijiiroLuaScreen.DanTarget(course, "requirement_soul_gauge", null));
         Assert.Equal("Less than 20", NijiiroLuaScreen.DanTarget(course, "requirement_less_than_1_1", null));
         Assert.Equal("80以上", NijiiroLuaScreen.DanTarget(course, "requirement_or_higher_2_2",
             new Dictionary<string, string> { ["requirement_or_higher_pre"] = "%s以上" }));
@@ -33,6 +33,18 @@ public sealed class NijiiroDanTests
         Assert.Equal(21, globals["g_odaiNum_"].Table![1].Table![1].Number);
         Assert.Equal(48, globals["g_odaiNum_"].Table![2].Table![2].Number);
         Assert.Equal(0, globals["g_odaiClearType_"].Table![3].Number);
+    }
+
+    [Theory]
+    [InlineData(98, 49)]
+    [InlineData(99, 49)] // the bar has no border_49.5: its line stood at the left end
+    public void TheGaugeLineIsAWholeStep(int target, int line)
+    {
+        var globals = new LuaTable { ["Cabinet"] = new LuaTable() };
+        var song = new DanCourseSong("demo", 3, "Example", 100, []);
+        DanCourse course = new(7, "初段", "", [new("soul_gauge", [target], [100])], [song, song, song]);
+        NijiiroLuaScreen.InstallDanResult(globals, new(course, [], 3, default, 1), null);
+        Assert.Equal(line, globals["g_gaugeBorder_"].Number);
     }
 
     [Theory]
