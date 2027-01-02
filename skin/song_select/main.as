@@ -10,6 +10,9 @@ stop();
 _global.LEFT = [65, 68];
 _global.RIGHT = [83, 70];
 _global.DON = [90, 67];
+_global.PAGE_KEYS = [33, 34]; // Page Up, Page Down
+_global.PAGE_STEPS = 10; // places they move inside a folder
+_global.PAGE_FOLDER_STEPS = 3; // and among the folders
 _global.SLOTS = 8;
 _global.MOVE_TIME = 9; // one place, as the kanban's own slide
 _global.MAX_STEP = 0.5; // places a tick, however far it is
@@ -656,6 +659,25 @@ class NijiiroList {
     function wheel(places) {
         this.counted = true;
         this.move(places);
+    }
+
+    // Page Up/Down. Inside a folder it stops at the folder's first song or last board; from there, or among the
+    // folders, a short way that may leave.
+    function page(way) {
+        if ((this.state != "idle" && this.state != "move") || this.dragging || this.entries.length < 2 || Wd.get("timer.left") == 0) return;
+        var c = this.centre();
+        var steps = 0;
+        if (c.folder >= 0) {
+            var last = c.pos;
+            if (way > 0) for (var i = 0; i < this.entries.length; i++) if (this.entries[i].folder == c.folder) last = Math.max(last, this.entries[i].pos);
+            steps = Math.min(PAGE_STEPS, way < 0 ? c.pos - 1 : last - c.pos);
+        }
+        if (steps <= 0) steps = Math.min(PAGE_FOLDER_STEPS, this.entries.length - 1);
+        this.counted = this.skipAgain = false;
+        this.skipWait = this.skipRest = 0;
+        Wd.request("sound.play", "ui.ka", this.root.drum);
+        if (Wd.get("app.arcade") == true) this.leap(way, steps);
+        else this.move(way * steps);
     }
 
     // The middle board is chosen, another one comes to the middle and is chosen there.
@@ -2055,6 +2077,7 @@ var drum; // the drum a sound is for: undefined with one player (centred)
 var guideTicks = 0;
 var guideOpen = false;
 var guided = false;
+var pageHeld = false;
 var second;
 var mode;
 var touched = false; // a mouse or a finger, as good as a hit for the guide
@@ -2418,7 +2441,7 @@ this.onEnterFrame = function() {
         this.theirOptions = options;
     }
     var wasOpen = this.guideOpen;
-    this.guide(left || right || don || this.touched || this.list.state == "courses" || (this.list.state == "move" && this.list.ticks == 0));
+    this.guide(left || right || don || this.touched || Key.isDown(PAGE_KEYS[0]) || Key.isDown(PAGE_KEYS[1]) || this.list.state == "courses" || (this.list.state == "move" && this.list.ticks == 0));
     this.touched = false;
     if (wasOpen && Wd.get("app.arcade") == true) { // (a cabinet's hit sends it back and does nothing else)
         hits = [{}, {}];
@@ -2426,6 +2449,10 @@ this.onEnterFrame = function() {
     }
     this.courses.tick(hits);
     this.courses.showTurnButton();
+    var up = Key.isDown(PAGE_KEYS[0]);
+    var down = Key.isDown(PAGE_KEYS[1]);
+    if (up != down && !this.pageHeld && !left && !right && !don) this.list.page(up ? -1 : 1);
+    this.pageHeld = up || down;
     this.list.tick(left && !right, right && !left, don);
     this.turnRecords();
     this.showBest();
