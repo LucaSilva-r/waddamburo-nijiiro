@@ -662,7 +662,7 @@ class NijiiroList {
     }
 
     // Page Up/Down. Inside a folder it stops at the folder's first song or last board; from there, or among the
-    // folders, a short way that may leave.
+    // folders, a short way that may leave. The boards between are skipped, as on Green.
     function page(way) {
         if ((this.state != "idle" && this.state != "move") || this.dragging || this.entries.length < 2 || Wd.get("timer.left") == 0) return;
         var c = this.centre();
@@ -676,8 +676,7 @@ class NijiiroList {
         this.counted = this.skipAgain = false;
         this.skipWait = this.skipRest = 0;
         Wd.request("sound.play", "ui.ka", this.root.drum);
-        if (Wd.get("app.arcade") == true) this.leap(way, steps);
-        else this.move(way * steps);
+        this.leap(way, steps);
     }
 
     // The middle board is chosen, another one comes to the middle and is chosen there.
