@@ -824,6 +824,7 @@ class NijiiroList {
     }
 
     function place() {
+        if (this.state == "load" && this.sort.recall()) this.order = this.sort.picks[2];
         this.build();
         var row = this.pending.title == undefined ? undefined : this.rowNamed(this.pending.title);
         if (row == undefined) row = Math.max(0, Wd.get("selected.row"));
@@ -1094,6 +1095,16 @@ class NijiiroSort {
         this.rows = [m.select_diff_instance, m.select_star_instance, m.select_order_instance];
         this.clip.gotoAndStop("wait");
         this.open = this.chosen = false;
+    }
+
+    // Back from a song picked in the folder: it is open, listing what was chosen.
+    function recall() {
+        var shown = Wd.get("stars.shown");
+        if (this.picks != undefined || shown == undefined) return false;
+        var drum = Wd.get("stars.shownDrum");
+        this.seat = drum == undefined ? 0 : drum - 1;
+        this.picks = [Math.floor(shown / 10), shown % 10, Wd.get("stars.shownOrder")];
+        return true;
     }
 
     function start() {
